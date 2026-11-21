@@ -10,6 +10,8 @@ import {
   rateLimiter,
   adminIpAllowlist,
 } from './middleware/security.js';
+import { csrfMiddleware } from './middleware/csrf.js';
+import { sanitizationMiddleware } from './middleware/sanitization.js';
 import { requestLogger } from './middleware/logging.js';
 import { metricsMiddleware } from './middleware/metrics.js';
 import { tracingMiddleware } from './middleware/tracing.js';
@@ -121,6 +123,23 @@ export function createApp() {
     })
   );
   app.use('*', requestLogger());
+
+  // Token-based CSRF for browser sessions (double submit cookie). Bearer clients and signed
+  // provider callbacks are exempt inside the middleware; see the file header for the reasoning.
+  app.use(
+    '*',
+    csrfMiddleware({
+      exemptPaths: [
+        /^\/webhooks\//,
+        /^\/api\/v1\/payments\/webhooks\//,
+        /^\/api\/v1\/banners\/[^/]+\/events$/,
+      ],
+    })
+  );
+
+  // Request bodies stay readable by handlers (the middleware reads a clone). Write boundaries
+  // still call `sanitizePlainText` / `sanitizeRichText` directly, which is where data is enforced.
+  app.use('*', sanitizationMiddleware({ richTextFields: ['description', 'content', 'html'] }));
 
   // Compression pays off on the JSON list endpoints mobile clients poll. Placed after the
   // logger so the logged byte count is the uncompressed payload.

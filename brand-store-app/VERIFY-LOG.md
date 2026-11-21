@@ -2442,3 +2442,140 @@ Catatan:
   - Cakupan span hanya level HTTP. Query database dan HTTP keluar belum diinstrumentasi, jadi durasi di dalam span masih gabungan. Ini dicatat di `docs/OPERATIONS.md` dan di baris checklist.
   - Span processor memakai `BatchSpanProcessor` di produksi dan `SimpleSpanProcessor` saat exporter disuntik test, sehingga test tidak menunggu flush.
   - Rekap `TASK-CHECKLIST.md` naik dari 166 ke 167 DONE dan turun dari 18 ke 17 BELUM, total tetap 192.
+
+---
+
+## 2026-11-21 - Keamanan Web: Sanitasi Input dan Proteksi CSRF (baris 219)
+
+Item ini menutup PRD "XSS prevention" dan "CSRF protection" yang sebelumnya hanya berupa stub:
+`csrfMiddleware` lama cuma memeriksa ada tidaknya header, dan `sanitizationMiddleware` lama
+menyimpan hasil sanitasi ke `sanitizedBody` yang tidak dibaca handler mana pun.
+
+### 1. Typecheck
+
+Command:
+```powershell
+npx tsc --noEmit
+```
+```
+TSC_EXIT=0
+```
+
+### 2. Lint
+
+Command:
+```powershell
+npm run lint
+```
+```
+✖ 29 problems (0 errors, 29 warnings)
+
+LINT_EXIT=0
+```
+29 warning adalah kode lama (unused argumen dan variabel) yang tidak berasal dari item ini.
+
+### 3. Unit test
+
+Command:
+```powershell
+npm test
+```
+```
+1..433
+# tests 884
+# suites 61
+# pass 884
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+```
+Naik dari 861 menjadi 884 karena `sanitization.test.ts` (18 test) dan `csrf.test.ts` (8 test)
+menggantikan 3 test stub lama.
+
+### 4. Smoke runtime CSRF lewat `app.request`
+
+Server nyata tidak bisa dipakai di mesin ini (proses `src/index.ts` berhenti tanpa error setelah
+mencetak "server running", dan `docker`/`bun` tidak terpasang), jadi verifikasi memakai `app.request`
+di dalam repo lewat script sementara `scratch-csrf-smoke.ts` yang dihapus setelah dijalankan.
+
+Script:
+```ts
+import { app } from './src/app.js';
+
+const get = await app.request('/health', { method: 'GET' });
+const setCookie = get.headers.get('set-cookie') ?? '';
+const cookie = setCookie.split(';')[0];
+// ... POST /api/v1/auth/login dengan variasi header
+```
+```
+GET /health status = 200
+set-cookie = csrf_token=07c99d44e0fb6ce8e2760e17b29a5f7ee2db58ffa1d30e336537dcc6b3142f79; Path=/; SameSite=Lax
+POST login with cookie, no header = 403 CSRF_TOKEN_MISSING
+POST login with wrong header = 403 CSRF_TOKEN_MISMATCH
+POST login with matching double submit = 500
+POST login with Bearer = 500
+POST login without any cookie = 500
+```
+
+Yang dibuktikan:
+- `GET /health` menerbitkan cookie `csrf_token` 64 karakter hex dengan `SameSite=Lax` dan `Path=/`,
+  tanpa `HttpOnly` supaya JavaScript frontend bisa membacanya.
+- POST yang membawa cookie tanpa header ditolak 403 `CSRF_TOKEN_MISSING`.
+- POST dengan header tidak cocok ditolak 403 `CSRF_TOKEN_MISMATCH`.
+- POST dengan nilai double submit yang cocok lolos middleware dan sampai ke handler. Status 500 di
+  sini berasal dari koneksi database lokal yang menolak login, bukan dari CSRF.
+- POST dengan `Authorization: Bearer` lolos.
+- POST tanpa cookie sama sekali lolos, jadi login, guest checkout, dan callback tetap jalan.
+
+### 5. Format
+
+Command:
+```powershell
+npx prettier --check --end-of-line auto src/app.ts src/middleware/csrf.ts src/middleware/sanitization.ts src/tests/csrf.test.ts src/tests/sanitization.test.ts
+```
+```
+Checking formatting...
+All matched files use Prettier code style!
+PRETTIER_EXIT=0
+```
+
+Catatan format:
+- `npx prettier --check --end-of-line auto "src/**/*.ts"` untuk seluruh repo masih gagal di 133 file
+  yang sudah tidak rapi sejak HEAD, jadi pemeriksaan per item dibatasi ke file yang disentuh.
+- `docs/OPERATIONS.md` sudah gagal `prettier --check` sejak HEAD. Section 9 yang baru diverifikasi
+  terpisah: salinan file dijalankan lewat `prettier --write`, lalu `git diff --no-index` menunjukkan
+  hunk hanya di baris 14, 30, 52, 181, 222, dan 234, semuanya di luar section baru.
+- `src/services/chat/chatService.ts`, `reviewService.ts`, `pageService.ts`, dan `routes/products.ts`
+  juga sudah gagal prettier sejak HEAD (diverifikasi dengan `git show HEAD:...` ke file temp).
+  `prettier --write` pada file-file itu menghasilkan churn 118/65/40/59 baris, jadi perubahan
+  dikembalikan ke bentuk HEAD lalu diedit minimal.
+
+### 6. Yang berubah
+
+- `src/middleware/sanitization.ts`: `sanitizePlainText`, `sanitizeRichText`, `sanitizeValue`,
+  `isSafeUrl`, dan `sanitizationMiddleware` yang membaca `c.req.raw.clone()`.
+- `src/middleware/csrf.ts`: double submit cookie dengan `timingSafeEqual`, opsi `exemptPaths`,
+  `allowBearerClients`, `secure`, dan `cookieDomain`.
+- `src/app.ts`: memasang `csrfMiddleware` (exempt `/webhooks/*`, `/api/v1/payments/webhooks/*`,
+  `/api/v1/banners/:id/events`) dan `sanitizationMiddleware` setelah `requestLogger`.
+- `src/routes/products.ts`: sanitasi pada create, dan update memakai `productSchema.partial()`
+  sebagai allowlist kolom sehingga body mentah tidak lagi disebar ke `db.update`.
+- `src/services/content/pageService.ts`: title, content, metaTitle, metaDescription disanitasi pada
+  create dan update.
+- `src/services/reviews/reviewService.ts`: `comment` disanitasi sebagai plain text.
+- `src/services/chat/chatService.ts`: `appendMessage` memakai `sanitizePlainText`.
+- `src/tests/csrf.test.ts` (8 test) dan `src/tests/sanitization.test.ts` (18 test).
+- `docs/OPERATIONS.md`: section 9 baru "CSRF dan sanitasi input", section "Yang belum ada" menjadi 10.
+- `TASK-CHECKLIST.md`: baris 219 lengkap dengan detail implementasi, Section B dibersihkan dari baris
+  migration yang sudah selesai, blok bukti perintah memakai output 884 test, catatan format repo.
+
+### 7. Batas yang diketahui
+
+- CSRF hanya menahan request yang membawa cookie `csrf_token`. API ini Bearer-only
+  (`src/middleware/auth.ts` hanya membaca `Authorization`), jadi tidak ada cookie sesi yang bisa
+  dipakai lintas situs hari ini. Middleware ini menjadi lapisan siap pakai saat frontend web mulai
+  memakai cookie.
+- Sanitasi adalah pengaman batas tulis, bukan pengganti escaping output. Renderer tetap wajib
+  meng-escape saat menampilkan HTML.
+- Enkripsi field sensitif, TLS 1.3, dan backup terjadwal tetap di luar item ini dan tetap `[~]`.

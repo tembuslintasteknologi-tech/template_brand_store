@@ -4,6 +4,7 @@ import { products, categories } from '../db/schema.js';
 import { eq, ilike, and, desc, lt, or } from 'drizzle-orm';
 import { productSchema } from '../validators/schemas.js';
 import { authMiddleware, adminOnlyMiddleware } from '../middleware/auth.js';
+import { sanitizePlainText, sanitizeRichText } from '../middleware/sanitization.js';
 import {
   ProductNotFoundError,
   listProductBranchAvailability,
@@ -124,6 +125,10 @@ productRoutes.post('/', authMiddleware, adminOnlyMiddleware, async (c) => {
 
     const [newProduct] = await db.insert(products).values({
       ...data,
+      title: sanitizePlainText(data.title),
+      slug: sanitizePlainText(data.slug),
+      description: data.description ? sanitizeRichText(data.description) : data.description,
+      sku: data.sku ? sanitizePlainText(data.sku) : data.sku,
       basePrice: data.basePrice.toString(),
       compareAtPrice: data.compareAtPrice ? data.compareAtPrice.toString() : null,
       createdBy: user.id,
@@ -141,10 +146,27 @@ productRoutes.put('/:id', authMiddleware, adminOnlyMiddleware, async (c) => {
     const id = c.req.param('id');
     const body = await c.req.json();
 
-    const [updated] = await db.update(products).set({
-      ...body,
-      updatedAt: new Date(),
-    }).where(eq(products.id, id as any)).returning();
+    // Allowlist instead of spreading the body: an admin token must not be able to set arbitrary
+    // columns (`createdBy`, `deletedAt`, ...) through a product update.
+    const parsed = productSchema.partial().safeParse(body);
+    if (!parsed.success) {
+      return c.json({ success: false, error: parsed.error.format() }, 400);
+    }
+    const data = parsed.data;
+
+    const patch: Record<string, unknown> = { updatedAt: new Date() };
+    if (data.title !== undefined) patch.title = sanitizePlainText(data.title);
+    if (data.slug !== undefined) patch.slug = sanitizePlainText(data.slug);
+    if (data.sku !== undefined) patch.sku = sanitizePlainText(data.sku);
+    if (data.description !== undefined) patch.description = sanitizeRichText(data.description);
+    if (data.categoryId !== undefined) patch.categoryId = data.categoryId;
+    if (data.basePrice !== undefined) patch.basePrice = data.basePrice.toString();
+    if (data.compareAtPrice !== undefined) patch.compareAtPrice = data.compareAtPrice.toString();
+    if (data.stock !== undefined) patch.stock = data.stock;
+    if (data.status !== undefined) patch.status = data.status;
+    if (data.images !== undefined) patch.images = data.images.map((url) => sanitizePlainText(url));
+
+    const [updated] = await db.update(products).set(patch).where(eq(products.id, id as any)).returning();
 
     if (!updated) {
       return c.json({ success: false, error: 'Product not found' }, 404);

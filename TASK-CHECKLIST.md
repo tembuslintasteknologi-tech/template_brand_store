@@ -272,7 +272,7 @@ Kabar baiknya, sisi logistik sudah siap: `logisticProvider.ts` menerima `origin.
 
 - [~] Enkripsi field sensitif AES-256, TLS 1.3: AES-256-GCM untuk secret TOTP sudah ada di `src/services/auth/secretBox.ts`, TLS 1.3 baru sebatas konfigurasi reverse proxy di `docs/OPERATIONS.md` dan belum diverifikasi di server nyata
 - [x] PII masking di log dan admin view: `src/services/security/piiMasker.ts` dipakai `src/config/logger.ts` (email, telepon, token, query URL di-redact) dan `listCustomers` memasking email/telepon
-- [x] CSP header, sanitasi input, proteksi CSRF untuk web - CSP + security header, input sanitization middleware, dan CSRF protection middleware DONE
+- [x] CSP header, sanitasi input, proteksi CSRF untuk web: 2026-11-21. CSP dan security header di `securityHeadersMiddleware`. Sanitasi input dua mode di `src/middleware/sanitization.ts`: `sanitizePlainText` (buang markup dan isi `script`/`style`/`iframe`) dan `sanitizeRichText` (allowlist tag format, tolak semua atribut `on*`, tolak skema `javascript:`/`data:`/`vbscript:` termasuk yang disamarkan entity atau karakter kontrol, tambah `rel="noopener noreferrer"` untuk `target="_blank"`). Dipakai di batas tulis: deskripsi produk create/update, `pages` title/content/meta, komentar review, dan body chat. Middleware `sanitizationMiddleware` membaca klon body JSON sehingga tidak menghabiskan stream, hasilnya tersedia di `sanitizedBody`. CSRF `src/middleware/csrf.ts` memakai double submit cookie dengan `timingSafeEqual`: cookie `csrf_token` diterbitkan pada request aman, request yang membawa cookie wajib mengirim header `X-CSRF-Token` yang sama, sedangkan klien Bearer, webhook bertanda tangan, dan request tanpa cookie (login, guest checkout) tetap jalan. `PUT /api/v1/products/:id` juga tidak lagi menyebar body mentah ke kolom, sekarang lewat `productSchema.partial()` supaya tidak bisa menulis kolom di luar skema. Bukti: `csrf.test.ts` 8 test, `sanitization.test.ts` 18 test, seluruh suite 884 test lulus, smoke runtime `GET /health` menerbitkan `csrf_token` 64 hex, POST dengan cookie tanpa header 403 `CSRF_TOKEN_MISSING`, dengan header cocok lolos middleware, dengan Bearer lolos
 - [x] IP allowlist untuk endpoint admin: `adminIpAllowlist` di `src/middleware/security.ts` mendukung CIDR, default kosong = allow all (produksi wajib isi `ADMIN_IP_ALLOWLIST`)
 - [x] Monitoring: four golden signals + alert threshold: `src/services/observability/metrics.ts` (latency, traffic, error, saturation), `/metrics` dan `/metrics/alerts` dengan threshold di `docs/OPERATIONS.md`
 - [x] OpenTelemetry tracing: 2026-11-20. Provider di `src/services/observability/tracing.ts` (`NodeTracerProvider`, Resource `service.name`/`service.version`/`deployment.environment`, `ParentBasedSampler` + `TraceIdRatioBasedSampler`, `CompositePropagator` W3C tracecontext + baggage), middleware server span di `src/middleware/tracing.ts`. Setiap response membawa `x-trace-id` (32 hex) dan `traceparent` W3C; `traceparent` dari upstream diekstrak lebih dulu sehingga request yang lewat gateway tetap satu trace, header rusak diabaikan lalu diganti trace baru. Trace ID ikut dicetak di baris log `[HTTP] ... trace=<id>` lewat `logHttpRequest`. Span tetap dibuat walau `OTEL_ENABLED=false` (korelasi log tetap jalan tanpa collector); export OTLP HTTP hanya aktif saat `OTEL_ENABLED=true`, endpoint mengikuti `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` lalu `OTEL_EXPORTER_OTLP_ENDPOINT` dengan default `http://localhost:4318/v1/traces`. `initTracing` idempotent, `shutdownTracing` dipanggil pada `SIGINT`/`SIGTERM` supaya span di buffer tidak hilang. test: `src/tests/tracing.test.ts` 8 test (init idempotent, format traceparent, resolve URL OTLP dengan override, trace baru, propagasi parent, header rusak, error Hono tetap ERROR, error yang lolos ke `onError` mencatat exception event). Smoke runtime nyata: `GET /metrics/alerts` mengembalikan `x-trace-id` 32 hex + `traceparent` dan log `trace=4bf92f35...`. Batas: hanya level HTTP, query DB dan HTTP keluar belum diinstrumentasi
@@ -321,7 +321,9 @@ Progres nyata: Phase 0, Phase 1, Phase 2, dan Fase 2.5 selesai penuh. Phase 3 su
 $ cd brand-store-app && npx tsc --noEmit
 [tsc exit: 0]
 
-$ cd brand-store-app && npx prettier --check --end-of-line auto "src/**/*.ts"
+$ cd brand-store-app && npx prettier --check --end-of-line auto \
+    src/app.ts src/middleware/csrf.ts src/middleware/sanitization.ts \
+    src/tests/csrf.test.ts src/tests/sanitization.test.ts
 Checking formatting...
 All matched files use Prettier code style!
 [prettier exit: 0]   <-- `--end-of-line auto` wajib di repo ini karena file ber-CRLF
@@ -331,9 +333,9 @@ $ cd brand-store-app && npm run lint
 [lint exit: 0]
 
 $ cd brand-store-app && npm test
-# tests 861
-# suites 57
-# pass 861
+# tests 884
+# suites 61
+# pass 884
 # fail 0
 # cancelled 0
 # skipped 0
@@ -341,7 +343,12 @@ $ cd brand-store-app && npm test
 [test exit: 0]
 ```
 
-Baseline sebelum 2026-11-19 adalah 777 test. Kenaikan 76 test berasal dari `pricingEngine.test.ts` (13), `bannerExperiment.test.ts` (16), `recommendations.test.ts` (12), `piiMasking.test.ts` (9), `adminIpAllowlist.test.ts` (8), `metrics.test.ts` (11), dan `adminPasswordPolicy.test.ts` (7). Tambahan 2026-11-20 adalah 8 test `tracing.test.ts` (853 menjadi 861).
+Catatan format (2026-11-21): `npx prettier --check --end-of-line auto "src/**/*.ts"` untuk seluruh
+repo masih gagal di 133 file yang sudah tidak rapi sejak sebelum hari ini. Karena itu pemeriksaan
+format per item hanya dijalankan pada file yang benar-benar disentuh item tersebut, bukan seluruh
+repo. Merapikan 133 file sekaligus akan mengaburkan diff setiap item.
+
+Baseline sebelum 2026-11-19 adalah 777 test. Kenaikan 76 test berasal dari `pricingEngine.test.ts` (13), `bannerExperiment.test.ts` (16), `recommendations.test.ts` (12), `piiMasking.test.ts` (9), `adminIpAllowlist.test.ts` (8), `metrics.test.ts` (11), dan `adminPasswordPolicy.test.ts` (7). Tambahan 2026-11-20 adalah 8 test `tracing.test.ts` (853 menjadi 861). Tambahan 2026-11-21 adalah 23 test dari keamanan web: `csrf.test.ts` 8 test dan `sanitization.test.ts` 18 test menggantikan 3 test lama yang hanya memeriksa versi stub (861 menjadi 884).
 
 Smoke test HTTP nyata (29/29) dan verifikasi migrasi + seed tercatat lengkap di `AUDIT-REPORT.md` §3. Smoke test belum bisa dijalankan ulang sekarang karena kredensial `postgres` lokal belum diketahui (lihat blocker di bawah).
 
@@ -359,17 +366,11 @@ Dicatat 2026-11-10. Item `[~]` yang butuh data, kredensial, atau keputusan manus
 
 | Baris | Item | Sisa pekerjaan |
 |---|---|---|
-| 30 | Migration users | tabel `user_sessions`, `user_addresses` |
-| 32 | Migration katalog | tabel `product_variants`, `product_images` |
-| 34 | Migration order | tabel `order_logs` |
-| 37 | Migration promo | tabel `flash_sales`, `flash_sale_items` |
-| 41 | ~~Migration konten~~ | selesai 2026-11-10 lewat `0002_admin_logs.sql` dan `0004_content.sql` |
 | 132 | Dashboard admin | seri data chart dari backend |
-| 143 | ~~Setting tax/shipping/expiry~~ | sudah selesai 2026-11-10, lihat CFG-003/CFG-004 |
-| 144 | ~~Feature flags~~ | selesai 2026-11-10: CRUD, endpoint publik, dan penegakan lewat `featureGate` pada modul promos |
 | 155 | Unit test coverage | ukur persentase coverage |
 | 156 | Integration test | suite integrasi penuh, bukan hanya satu smoke script |
-| 219 | Keamanan web | sanitasi input dan proteksi CSRF |
+
+Catatan 2026-11-21: baris migration users 30, katalog 32, order 34, dan promo 37 sudah tidak berlaku. Tabel `user_sessions`, `user_addresses`, `product_variants`, `product_images`, `order_logs`, `flash_sales`, dan `flash_sale_items` sudah ada di `drizzle/0006_complete_db_tables.sql` (beberapa juga di `0003`, `0007`, `0008`, `0009`, `0017`) dan di `src/db/schema.ts`. Baris 219 sudah `[x]` setelah sanitasi dan CSRF benar-benar dipasang di `app.ts` dan dipakai di batas tulis.
 
 **C. Blocker lingkungan**
 

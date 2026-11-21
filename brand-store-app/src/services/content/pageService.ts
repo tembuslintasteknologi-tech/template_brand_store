@@ -4,6 +4,7 @@ import { pages } from '../../db/schema.js';
 import { desc, eq } from 'drizzle-orm';
 import { recordAdminAction } from '../admin/auditLog.js';
 import { ContentError } from './bannerService.js';
+import { sanitizePlainText, sanitizeRichText } from '../../middleware/sanitization.js';
 
 export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -61,10 +62,10 @@ export async function createPage(actorId: string, input: unknown) {
     .insert(pages)
     .values({
       slug: data.slug,
-      title: data.title,
-      content: data.content,
-      metaTitle: data.metaTitle ?? null,
-      metaDescription: data.metaDescription ?? null,
+      title: sanitizePlainText(data.title),
+      content: sanitizeRichText(data.content),
+      metaTitle: data.metaTitle ? sanitizePlainText(data.metaTitle) : null,
+      metaDescription: data.metaDescription ? sanitizePlainText(data.metaDescription) : null,
       isPublished: data.isPublished ?? false,
     })
     .returning();
@@ -93,10 +94,12 @@ export async function updatePage(actorId: string, slug: string, input: unknown) 
 
   const patch: Record<string, unknown> = { updatedAt: new Date() };
   if (parsed.data.slug !== undefined) patch.slug = parsed.data.slug;
-  if (parsed.data.title !== undefined) patch.title = parsed.data.title;
-  if (parsed.data.content !== undefined) patch.content = parsed.data.content;
-  if (parsed.data.metaTitle !== undefined) patch.metaTitle = parsed.data.metaTitle;
-  if (parsed.data.metaDescription !== undefined) patch.metaDescription = parsed.data.metaDescription;
+  if (parsed.data.title !== undefined) patch.title = sanitizePlainText(parsed.data.title);
+  if (parsed.data.content !== undefined) patch.content = sanitizeRichText(parsed.data.content);
+  if (parsed.data.metaTitle !== undefined) patch.metaTitle = sanitizePlainText(parsed.data.metaTitle);
+  if (parsed.data.metaDescription !== undefined) {
+    patch.metaDescription = sanitizePlainText(parsed.data.metaDescription);
+  }
   if (parsed.data.isPublished !== undefined) patch.isPublished = parsed.data.isPublished;
 
   const [row] = await db.update(pages).set(patch as any).where(eq(pages.id, existing.id)).returning();

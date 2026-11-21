@@ -35,6 +35,7 @@ import {
 import { describeChatHours, resolveChatSchedule, type ChatHoursState, type ChatSchedule } from './chatHours.js';
 import { getSettingValue } from '../config/settings.js';
 import { realtimeHub } from '../realtime/realtimeService.js';
+import { sanitizePlainText } from '../../middleware/sanitization.js';
 
 export class ChatError extends Error {
   readonly status: number;
@@ -393,7 +394,7 @@ export interface AppendMessageInput {
 }
 
 export async function appendMessage(input: AppendMessageInput) {
-  const body = String(input.body ?? '').trim();
+  const body = sanitizePlainText(input.body ?? '');
   if (!body) {
     throw new ChatError('Isi pesan tidak boleh kosong', 400, 'EMPTY_MESSAGE');
   }

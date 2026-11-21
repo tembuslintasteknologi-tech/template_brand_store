@@ -3,6 +3,7 @@ import { db } from '../../db/index.js';
 import { orderItems, orders, reviewHelpfulVotes, reviewReports, reviews, users } from '../../db/schema.js';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { recordAdminAction } from '../admin/auditLog.js';
+import { sanitizePlainText } from '../../middleware/sanitization.js';
 
 export class ReviewError extends Error {
   readonly status: number;
@@ -150,7 +151,7 @@ export async function createReview(userId: string, input: unknown) {
       userId: userId as any,
       orderId: (parsed.orderId ?? null) as any,
       rating: parsed.rating,
-      comment: parsed.comment ?? null,
+      comment: parsed.comment ? sanitizePlainText(parsed.comment) : null,
       imageUrls: (parsed.imageUrls ?? []) as any,
       isVerifiedPurchase: eligibility.verifiedPurchase,
       isVisible: true,

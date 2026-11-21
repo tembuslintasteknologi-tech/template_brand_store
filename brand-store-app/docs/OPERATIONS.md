@@ -263,7 +263,53 @@ header `x-trace-id`. Span yang masih di buffer di-flush saat proses menerima `SI
 - Collector hanya menerima trace. Metrik dan log belum dikirim lewat OTLP; keduanya masih lewat
   `/metrics` dan stdout.
 
-## 9. Yang belum ada
+## 9. CSRF dan sanitasi input
+
+Dua lapisan ini menutup PRD "XSS prevention" dan "CSRF protection" untuk klien browser.
+
+### CSRF double submit cookie
+
+`src/middleware/csrf.ts` dipasang global di `src/app.ts`.
+
+- Setiap request aman (`GET`, `HEAD`, `OPTIONS`) yang belum punya cookie `csrf_token` akan diberi
+  token 32 byte acak (64 karakter hex) dengan `SameSite=Lax` dan `Path=/`, tanpa `HttpOnly` supaya
+  JavaScript frontend bisa membacanya. Cookie `Secure` otomatis aktif saat `NODE_ENV=production`.
+- Request yang mengubah data dan membawa cookie `csrf_token` wajib mengirim header `X-CSRF-Token`
+  dengan nilai yang sama. Perbandingan memakai `timingSafeEqual`. Kalau tidak cocok, respons 403
+  dengan kode `CSRF_TOKEN_MISSING` atau `CSRF_TOKEN_MISMATCH`.
+- Klien Bearer dilewatkan. Token `Authorization` tidak pernah ditempel otomatis oleh browser, jadi
+  halaman pihak ketiga tidak bisa memakainya untuk memalsukan request.
+- Webhook provider (`/webhooks/*`, `/api/v1/payments/webhooks/*`) dilewatkan karena keasliannya
+  dibuktikan tanda tangan, bukan cookie. Endpoint event banner juga dilewatkan.
+- Request tanpa cookie juga dilewatkan, karena tidak ada token yang bisa direplay. Ini menjaga
+  login, guest checkout, dan callback tetap jalan.
+
+Yang harus dilakukan frontend browser: baca cookie `csrf_token` setelah request pertama, lalu kirim
+nilainya di header `X-CSRF-Token` pada setiap `POST`, `PUT`, `PATCH`, dan `DELETE`. Jangan simpan
+token di `localStorage`; cookie itu sendiri sudah menjadi sumber kebenaran.
+
+Kalau nanti ada klien browser yang memakai cookie sesi, jangan longgarkan aturan ini. Cukup pastikan
+klien mengirim header. Menonaktifkan pemeriksaan berarti cookie sesi bisa dipakai lintas situs.
+
+### Sanitasi input
+
+`sanitizePlainText` dan `sanitizeRichText` ada di `src/middleware/sanitization.ts`:
+
+- Plain text dipakai untuk judul, slug, SKU, komentar review, dan body chat. Semua tag dibuang, isi
+  `script`, `style`, `iframe`, `object`, `svg`, dan sejenisnya dibuang bersama isinya.
+- Rich text dipakai untuk deskripsi produk dan konten halaman CMS. Tag format yang diizinkan tetap
+  ada, semua atribut `on*` dibuang, dan `href`/`src` dengan skema `javascript:`, `data:`,
+  `vbscript:`, atau `file:` ditolak termasuk yang disamarkan entity atau karakter kontrol.
+  Tautan `target="_blank"` otomatis diberi `rel="noopener noreferrer"`.
+- `sanitizationMiddleware` membaca klon body JSON dan menaruh hasilnya di `sanitizedBody`, jadi
+  handler tetap bisa memakai `c.req.json()`. Penegakan sebenarnya ada di batas tulis service dan
+  route, bukan di middleware.
+
+Aturan untuk developer: setiap kolom teks baru yang berasal dari user wajib memanggil salah satu
+helper ini sebelum `insert` atau `update`. Escaping output tetap tugas renderer. Sanitasi di sini
+mencegah payload kotor masuk database dan template email atau PDF.
+
+## 10. Yang belum ada
 
 - Metrik tidak persisten. Kalau butuh histori, scrape ke Prometheus.
 - Backup terjadwal belum aktif sampai job cron atau Task Scheduler dipasang di server brand.

@@ -1,25 +1,25 @@
 # Graph Report - .  (2026-11-22)
 
 ## Corpus Check
-- 255 files · ~201,140 words
+- 255 files · ~202,176 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 2087 nodes · 5053 edges · 84 communities detected
+- 2089 nodes · 5057 edges · 84 communities detected
 - Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS
 - Token cost: 0 input · 0 output
-- Edge kinds: contains: 1664 · imports: 1454 · calls: 747 · imports_from: 560 · MODIFIES: 238 · ON_BRANCH: 118 · method: 102 · references: 86 · PARENT_OF: 56 · inherits: 15 · implements: 5 · cites: 4 · re_exports: 4
+- Edge kinds: contains: 1664 · imports: 1454 · calls: 747 · imports_from: 560 · MODIFIES: 238 · ON_BRANCH: 120 · method: 102 · references: 86 · PARENT_OF: 58 · inherits: 15 · implements: 5 · cites: 4 · re_exports: 4
 
 
 ## Input Scope
 - Requested: auto
 - Resolved: committed (source: default-auto)
-- Included files: 255 · Candidates: 693
+- Included files: 255 · Candidates: 698
 - Excluded: 0 untracked · 23725 ignored · 5 sensitive · 0 missing committed
 - Recommendation: Use --scope all or graphify.yaml inputs.corpus for a knowledge-base folder.
 
 ## Graph Freshness
-- Built from Git commit: `d2de2b3`
+- Built from Git commit: `a7bd068`
 - Compare this hash to `git rev-parse HEAD` before trusting freshness-sensitive graph output.
 ## God Nodes (most connected - your core abstractions)
 1. `db` - 55 edges
@@ -37,7 +37,7 @@
 - `createConversation()` --calls--> `resolveBranchForChat()`  [EXTRACTED]
   src/services/chat/chatService.ts → src/services/chat/chatService.ts  _Bridges community 45 → community 26_
 - `d4f150d chore: restore recovered application files` --ON_BRANCH--> `restore-recovered-files`  [EXTRACTED]
-  git → git  _Bridges community 14 → community 11_
+  git → git  _Bridges community 14 → community 9_
 - `notify()` --calls--> `NotificationError`  [EXTRACTED]
   src/services/notifications/notificationService.ts → src/services/notifications/notificationService.ts  _Bridges community 69 → community 32_
 - `addFlashSaleItem()` --calls--> `assertItemNotDuplicated()`  [EXTRACTED]
@@ -84,16 +84,16 @@ Cohesion: 0.07
 Nodes (46): reviewHelpfulVotes, reviewReports, reviews, ALLOWED_ATTRIBUTES, ALLOWED_TAGS, decodeNumericEntities(), DROP_WITH_CONTENT, dropBlockedElements() (+38 more)
 
 ### Community 9 - "Community 9"
-Cohesion: 0.09
-Nodes (40): AddItemInput, addItemToCart(), CartLine, CartPersistenceError, CartView, clearCartForUser(), generateRecoveryToken(), getCartView() (+32 more)
+Cohesion: 0.10
+Nodes (50): backup/pre-secret-clean-main, backup/pre-secret-clean-recovery, main, rescue-recovered-15020f0, restore-recovered-files, sanitized-main, 020d2b2 docs(checklist): audit status Phase 3 Advanced, 4 baris partial jadi [~] dan rekap dihitung ulang, 0bc44bb feat(BR-013): dashboard cabang (+42 more)
 
 ### Community 10 - "Community 10"
 Cohesion: 0.09
-Nodes (37): base32Decode(), base32Encode(), buildOtpauthUri(), counterToBuffer(), generateRecoveryCodes(), generateTotpSecret(), hotp(), normalizeRecoveryCode() (+29 more)
+Nodes (40): AddItemInput, addItemToCart(), CartLine, CartPersistenceError, CartView, clearCartForUser(), generateRecoveryToken(), getCartView() (+32 more)
 
 ### Community 11 - "Community 11"
-Cohesion: 0.10
-Nodes (48): backup/pre-secret-clean-main, backup/pre-secret-clean-recovery, main, rescue-recovered-15020f0, restore-recovered-files, sanitized-main, 020d2b2 docs(checklist): audit status Phase 3 Advanced, 4 baris partial jadi [~] dan rekap dihitung ulang, 0bc44bb feat(BR-013): dashboard cabang (+40 more)
+Cohesion: 0.09
+Nodes (37): base32Decode(), base32Encode(), buildOtpauthUri(), counterToBuffer(), generateRecoveryCodes(), generateTotpSecret(), hotp(), normalizeRecoveryCode() (+29 more)
 
 ### Community 12 - "Community 12"
 Cohesion: 0.07
@@ -400,7 +400,7 @@ Nodes (2): admin_permission_grants, users
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `db` connect `Community 35` to `Community 62`, `Community 43`, `Community 12`, `Community 67`, `Community 54`, `Community 68`, `Community 10`, `Community 13`, `Community 36`, `Community 24`, `Community 20`, `Community 19`, `Community 9`, `Community 23`, `Community 25`, `Community 26`, `Community 2`, `Community 1`, `Community 28`, `Community 16`, `Community 33`, `Community 52`, `Community 3`, `Community 32`, `Community 59`, `Community 42`, `Community 6`, `Community 40`, `Community 15`, `Community 7`, `Community 14`, `Community 8`, `Community 51`, `Community 0`, `Community 5`, `Community 29`, `Community 34`?**
+- **Why does `db` connect `Community 35` to `Community 62`, `Community 43`, `Community 12`, `Community 67`, `Community 54`, `Community 68`, `Community 11`, `Community 13`, `Community 36`, `Community 24`, `Community 20`, `Community 19`, `Community 10`, `Community 23`, `Community 25`, `Community 26`, `Community 2`, `Community 1`, `Community 28`, `Community 16`, `Community 33`, `Community 52`, `Community 3`, `Community 32`, `Community 59`, `Community 42`, `Community 6`, `Community 40`, `Community 15`, `Community 7`, `Community 14`, `Community 8`, `Community 51`, `Community 0`, `Community 5`, `Community 29`, `Community 34`?**
   _High betweenness centrality (0.076) - this node is a cross-community bridge._
 - **Why does `TembusOnDemandProvider` connect `Community 46` to `Community 14`, `Community 22`?**
   _High betweenness centrality (0.013) - this node is a cross-community bridge._

@@ -2843,3 +2843,223 @@ To https://github.com/tembuslintasteknologi-tech/template_brand_store.git
 ```
 Working tree setelah push hanya menyisakan `.file` yang tidak ikut di-commit.
 
+
+## 2026-11-22 - Verifikasi Live Console Admin dan Perbaikan CSRF
+
+Blok ini menutup catatan di dua blok sebelumnya yang menyebut verifikasi belum menembak backend
+hidup. Docker dinyalakan, Postgres uji dibuat di port 55432 dan Redis di port 56379 supaya stack
+LANCAR di port 5432/6379 tidak tersentuh. Backend dijalankan dengan `bun src/index.ts` plus override
+env, lalu console diuji lewat browser nyata.
+
+### 1. Perbaikan CSRF di klien console dan CORS backend
+
+Gejala: setiap `POST` dari console dibalas 403 `CSRF_TOKEN_MISSING` walau cookie sesi sudah ada,
+karena klien hanya mengirim header `Authorization` tanpa header CSRF. Proteksi tidak dimatikan,
+justru klien yang diperbaiki.
+
+Perubahan:
+- `admin-console/src/lib/http.ts`: opsi `getCsrfToken`, pembacaan cookie `csrf_token`, priming GET
+  `/products?limit=1` bila cookie belum ada, lalu header `X-CSRF-Token` pada setiap request mutasi.
+- `brand-store-app/src/app.ts` baris 119: `X-CSRF-Token` ditambahkan ke `allowHeaders` CORS supaya
+  deployment lintas origin tetap bisa memakai header itu.
+- `admin-console/tests/http.test.ts`: 2 test baru untuk jalur priming dan jalur cookie yang sudah
+  ada. Total test menjadi 38.
+
+Command:
+```powershell
+cd admin-console
+npm test
+```
+```
+# tests 38
+# pass 38
+# fail 0
+TEST_EXIT=0
+```
+
+Verifikasi lint backend untuk file yang diubah:
+```powershell
+cd brand-store-app
+npx eslint src/app.ts
+```
+```
+ESLINT_EXIT=0
+```
+
+### 2. Health backend uji
+
+Command:
+```powershell
+Invoke-WebRequest -Uri "http://localhost:3000/health" -UseBasicParsing
+```
+```
+STATUS 200
+{"success":true,"data":{"status":"degraded","service":"brand-store-api","version":"2.0.0","uptimeSeconds":901,"checks":{"database":"up","redis":"up","storage":"down"}}}
+```
+Database dan Redis hidup. Storage (MinIO) belum jalan, jadi upload tetap di luar bukti blok ini.
+
+### 3. Login dua peran dan semua endpoint console
+
+Command login memakai cookie jar, priming GET untuk mengambil `csrf_token`, lalu
+`POST /api/v1/auth/login`:
+```
+BRANCH_TOKEN_LEN=60 ADMIN_TOKEN_LEN=16
+```
+Panjang token berbeda karena satu token asli (60 karakter) dan satu token mock (16 karakter).
+
+Endpoint yang dibalas 200 pada backend uji:
+```
+GET /api/v1/admin/permissions 200
+GET /api/v1/admin/dashboard 200
+GET /api/v1/admin/dashboard/charts?days=7 200
+GET /api/v1/admin/alerts 200
+GET /api/v1/admin/subsidy/monitoring 200
+GET /api/v1/branch/subsidy/plans 200
+GET /api/v1/branch/subsidy/performance 200
+```
+`branch_admin` mencoba `/admin/*` tetap 403, jadi guard backend tidak berubah oleh console.
+
+### 4. Rekomendasi subsidi dari riwayat transaksi
+
+Command:
+```
+POST /api/v1/branch/subsidy/plans/recommendation
+```
+```
+STATUS 200
+donors: []
+expectedRecovery: 0
+unallocatedAmount: 15000
+verdict: "loss"
+```
+Cabang uji belum punya riwayat penjualan produk donor, jadi rekomendasi jujur mengembalikan nol
+donor dan menandai seluruh ongkir sebagai tidak terpulihkan. Panel "Rugi" di UI menampilkan angka
+yang sama.
+
+### 5. Siklus hidup rencana lewat UI
+
+Rencana `Gratis ongkir kaos demo` dibuat lewat halaman editor console dengan mode `cross_subsidy`
+dan ongkir `15000`.
+```
+POST /api/v1/branch/subsidy/plans 201
+PATCH /api/v1/branch/subsidy/plans/102fd9d6-e4a7-48dd-89c6-7f9b4a29ace8 200
+PATCH /api/v1/branch/subsidy/plans/102fd9d6-e4a7-48dd-89c6-7f9b4a29ace8 200
+DELETE /api/v1/branch/subsidy/plans/102fd9d6-e4a7-48dd-89c6-7f9b4a29ace8 200
+```
+Toggle nonaktif lalu aktif terbukti di database:
+```
+is_active = f  lalu  is_active = t
+updated_at berubah pada kedua langkah
+```
+Hapus rencana lewat dialog konfirmasi "Hapus rencana?" berhasil, daftar berubah menjadi empty state
+"Belum ada rencana". Setelah itu:
+```
+select count(*) from shipping_subsidy_plans;  -> 0
+select plan_id, shipping_absorbed, markup_collected from shipping_subsidy_events;
+                 plan_id | shipping_absorbed | markup_collected
+-------------------------+-------------------+------------------
+                         |          15000.00 |             0.00
+```
+Event ledger tetap ada dengan `plan_id` NULL, jadi riwayat tidak ikut terhapus saat rencana dihapus.
+
+### 6. Rentang 7/30/90 hari
+
+Klik tiga tombol rentang memicu tiga request berbeda dan `aria-pressed` ikut berpindah:
+```
+GET /api/v1/branch/subsidy/performance?from=2026-11-15...&to=... 200
+GET /api/v1/branch/subsidy/performance?from=2026-10-23...&to=... 200
+GET /api/v1/branch/subsidy/performance?from=2026-08-24...&to=... 200
+```
+
+### 7. Order nyata dan ledger subsidi
+
+Checkout HTTP penuh belum bisa dipakai karena `listShippingOptions` butuh kuotasi kurir Tembus API
+yang belum tersedia di lingkungan ini. Order uji dibuat lewat `createOrderWithItems`, jalur service
+yang sama dengan `POST /api/v1/orders` dan `POST /api/v1/checkout`, memakai env uji 55432/56379.
+
+```
+{
+  "orderId": "9c10edf2-83b3-4734-ad5d-56f1db06b8b7",
+  "orderNumber": "ORD-1795338860843-417",
+  "status": "pending",
+  "itemsTotal": 298000,
+  "shippingAmount": 0,
+  "totalAmount": 298000,
+  "subsidy": { "shippingAbsorbed": 15000, "markupCollected": 0, "netAmount": -15000 }
+}
+```
+Baris ledger:
+```
+               order_id               |               plan_id                |     mode      | shipping_absorbed | markup_collected | net_amount
+--------------------------------------+--------------------------------------+---------------+-------------------+------------------+------------
+ 9c10edf2-83b3-4734-ad5d-56f1db06b8b7 | 102fd9d6-e4a7-48dd-89c6-7f9b4a29ace8 | cross_subsidy |          15000.00 |             0.00 |  -15000.00
+```
+Order tersimpan dengan `shipping_amount 0.00` dan status `pending`. Stok `branch_inventory` cabang
+Bandung masih 12 setelah order `pending`, jadi pengurangan stok belum terjadi di titik ini dan
+belum diklaim sebagai bug.
+
+### 8. Agregasi monitoring memakai ledger, bukan proyeksi rencana
+
+Performance cabang:
+```
+STATUS 200
+{"success":true,"data":{"from":"2026-10-23T16:14:33.000Z","to":"2026-11-22T09:14:33.000Z","branch":{"branchId":"6c62fedc-01d2-4c0f-ad36-65aea66ffdd6","branchName":"TEMBUS Cabang Bandung","shippingAbsorbed":15000,"markupCollected":0,"netAmount":-15000,"netPerOrder":-15000,"recoveryPercent":0,"orderCount":1,"verdict":"loss","plans":[{"planId":"102fd9d6-e4a7-48dd-89c6-7f9b4a29ace8","planName":"Gratis ongkir kaos demo","mode":"cross_subsidy","shippingAbsorbed":15000,"markupCollected":0,"netAmount":-15000,"netPerOrder":-15000,"recoveryPercent":0,"orderCount":1,"verdict":"loss"}]},"totals":{"shippingAbsorbed":15000,"markupCollected":0,"netAmount":-15000,"netPerOrder":-15000,"recoveryPercent":0,"orderCount":1,"verdict":"loss"}}}
+```
+Monitoring pusat:
+```
+STATUS 200
+activePlanCount: 1
+branches[0].branchName: "TEMBUS Cabang Bandung"
+branches[0].shippingAbsorbed: 15000
+branches[0].markupCollected: 0
+branches[0].netAmount: -15000
+branches[0].orderCount: 1
+branches[0].verdict: "loss"
+```
+UI cabang menampilkan `Rp 15.000 diserap`, `Rp 0 markup`, `-Rp 15.000 selisih`, `0%`, `1 pesanan`,
+dan badge `Rugi`. UI pusat menampilkan angka yang sama plus tabel per cabang dan per rencana.
+
+### 9. Rencana terhapus tetap muncul di laporan
+
+Setelah rencana dihapus, halaman performa cabang tetap menampilkan baris historis:
+```
+Rencana sudah dihapus
+Nama rencana tidak ditemukan
+Cross-subsidy antar produk   Rp 15.000   Rp 0   -Rp 15.000   1   Rugi
+```
+Ini membuktikan laporan membaca event ledger dengan left join ke rencana, bukan hanya rencana yang
+masih aktif.
+
+### 10. Verifikasi statis ulang setelah perbaikan
+
+Command:
+```powershell
+cd admin-console
+npm run typecheck
+npm run lint
+npm test
+```
+```
+TYPECHECK_EXIT=0
+LINT_EXIT=0
+# tests 38
+# pass 38
+# fail 0
+```
+
+### 11. Yang berubah pada blok ini
+
+- `admin-console/src/lib/http.ts`
+- `admin-console/tests/http.test.ts`
+- `brand-store-app/src/app.ts`
+
+### 12. Batas yang masih terbuka
+
+- Checkout HTTP penuh belum diuji karena kuotasi kurir Tembus API belum tersedia.
+- Storage belum jalan, jadi unggah berkas belum diuji.
+- `drizzle-kit migrate` gagal dengan `Cannot find module './src/config/unifiedConfig.js'` dari
+  `drizzle.config.ts`. Skema uji dipasang lewat `drizzle-kit push` dengan config sementara, dan
+  config itu sudah dihapus setelah dipakai. Drift antara SQL migrasi dan `schema.ts` belum
+  dilaporkan sebagai temuan terpisah.
+- Pengurangan stok untuk order `pending` belum terlihat, perlu dicek apakah memang terjadi saat
+  pembayaran.

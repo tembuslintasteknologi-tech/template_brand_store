@@ -264,7 +264,7 @@
     "video": []
   },
   "total_files": 255,
-  "total_words": 201140,
+  "total_words": 202176,
   "needs_graph": true,
   "warning": null,
   "skipped_sensitive": [
@@ -277,7 +277,7 @@
   "graphifyignore_patterns": 0,
   "git": {
     "source_owner": "git",
-    "source_hash": "d2de2b3beb4f40323626cb6ec4031ac3e170a61a",
+    "source_hash": "a7bd068d3de245d8160250d0287c2a0c8032c08a",
     "branches": [
       "backup/pre-secret-clean-main",
       "backup/pre-secret-clean-recovery",
@@ -295,8 +295,8 @@
     "source": "default-auto",
     "root": ".",
     "git_root": "..",
-    "head": "d2de2b3beb4f40323626cb6ec4031ac3e170a61a",
-    "candidate_count": 693,
+    "head": "a7bd068d3de245d8160250d0287c2a0c8032c08a",
+    "candidate_count": 698,
     "included_count": 255,
     "excluded_untracked_count": 0,
     "excluded_ignored_count": 23725,

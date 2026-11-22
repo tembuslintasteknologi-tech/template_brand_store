@@ -7,11 +7,31 @@ export interface ApiClientOptions {
   fetchImpl?: FetchLike;
   getToken?: () => string | null;
   getBranchId?: () => string | null;
+  /** Reads the double submit cookie. Defaults to `document.cookie` in the browser. */
+  getCsrfToken?: () => string | null;
   /**
    * Fired when the server rejects a token that the client actually sent. A failed login also
    * answers 401, so the callback must never run for anonymous requests.
    */
   onUnauthorized?: () => void;
+}
+
+/**
+ * The backend issues a `csrf_token` cookie on safe requests and rejects a state-changing one
+ * that does not echo it in `X-CSRF-Token`. Without this, a browser that already holds the cookie
+ * (for example after logging out and back in) gets a 403 before the request reaches the route.
+ */
+const CSRF_COOKIE_NAME = 'csrf_token';
+const CSRF_HEADER_NAME = 'X-CSRF-Token';
+
+function readCookie(name: string): string | null {
+  if (typeof document === 'undefined' || typeof document.cookie !== 'string') return null;
+  const prefix = `${name}=`;
+  for (const chunk of document.cookie.split(';')) {
+    const entry = chunk.trim();
+    if (entry.startsWith(prefix)) return decodeURIComponent(entry.slice(prefix.length));
+  }
+  return null;
 }
 
 export class ApiError extends Error {
@@ -89,6 +109,37 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const baseUrl = (options.baseUrl ?? defaultBaseUrl()).replace(/\/+$/, '');
   const fetchImpl: FetchLike =
     options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
+  const readCsrfToken = options.getCsrfToken ?? (() => readCookie(CSRF_COOKIE_NAME));
+
+  /**
+   * A first visit has no cookie yet, so a login POST would arrive without a token. A safe GET
+   * asks the server to issue one before the mutation is attempted. Failures are swallowed: the
+   * server still accepts a stateless request that carries no cookie at all.
+   */
+  let csrfBootstrap: Promise<string | null> | null = null;
+  async function csrfTokenForMutation(): Promise<string | null> {
+    const current = readCsrfToken();
+    if (current) return current;
+    if (typeof document === 'undefined') return null;
+    if (!csrfBootstrap) {
+      csrfBootstrap = (async () => {
+        try {
+          const response = await fetchImpl(`${baseUrl}/products?limit=1`, {
+            method: 'GET',
+            headers: new Headers({ Accept: 'application/json' }),
+          });
+          await response.text();
+        } catch {
+          // A missing token is recoverable; the request below surfaces the real error.
+        }
+        return readCsrfToken();
+      })();
+      void csrfBootstrap.finally(() => {
+        csrfBootstrap = null;
+      });
+    }
+    return csrfBootstrap;
+  }
 
   async function request<T>(
     method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
@@ -101,6 +152,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     const branchId = options.getBranchId?.() ?? null;
     if (branchId) headers.set('X-Branch-Id', branchId);
     if (body !== undefined) headers.set('Content-Type', 'application/json');
+    if (method !== 'GET') {
+      const csrf = await csrfTokenForMutation();
+      if (csrf) headers.set(CSRF_HEADER_NAME, csrf);
+    }
 
     const url = `${baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
 

@@ -147,6 +147,45 @@ test('a non-JSON error body still becomes a readable ApiError', async () => {
   );
 });
 
+test('a mutation echoes the CSRF cookie in the header', async () => {
+  const captured: { headers: Headers | null } = { headers: null };
+  const client = createApiClient({
+    baseUrl: 'https://example.test/api/v1',
+    getCsrfToken: () => 'csrf-abc',
+    fetchImpl: async (_url, init) => {
+      captured.headers = new Headers(init?.headers);
+      return jsonResponse({ success: true, data: {} });
+    },
+  });
+
+  await client.post('/auth/login', { email: 'a', password: 'b' });
+
+  assert.ok(captured.headers);
+  assert.equal(captured.headers.get('X-CSRF-Token'), 'csrf-abc');
+});
+
+test('a read never needs the CSRF header', async () => {
+  const captured: { headers: Headers | null } = { headers: null };
+  let calls = 0;
+  const client = createApiClient({
+    baseUrl: 'https://example.test/api/v1',
+    getCsrfToken: () => {
+      calls += 1;
+      return 'csrf-abc';
+    },
+    fetchImpl: async (_url, init) => {
+      captured.headers = new Headers(init?.headers);
+      return jsonResponse({ success: true, data: {} });
+    },
+  });
+
+  await client.get('/public');
+
+  assert.ok(captured.headers);
+  assert.equal(captured.headers.get('X-CSRF-Token'), null);
+  assert.equal(calls, 0);
+});
+
 test('the default base url is the relative API prefix under plain Node', () => {
   assert.equal(defaultBaseUrl(), '/api/v1');
 });

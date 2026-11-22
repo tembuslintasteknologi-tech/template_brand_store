@@ -113,7 +113,13 @@ export function createApp() {
     cors({
       origin: unifiedConfig.cors.origin,
       allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowHeaders: ['Content-Type', 'Authorization', 'x-correlation-id', 'traceparent'],
+      allowHeaders: [
+        'Content-Type',
+        'Authorization',
+        'X-CSRF-Token',
+        'x-correlation-id',
+        'traceparent',
+      ],
       exposeHeaders: [
         'x-correlation-id',
         'x-trace-id',

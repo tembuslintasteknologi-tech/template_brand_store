@@ -1,25 +1,25 @@
-# Graph Report - .  (2026-11-21)
+# Graph Report - .  (2026-11-22)
 
 ## Corpus Check
-- 250 files · ~191,548 words
+- 250 files · ~193,207 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 2003 nodes · 4834 edges · 80 communities detected
+- 2007 nodes · 4839 edges · 80 communities detected
 - Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS
 - Token cost: 0 input · 0 output
-- Edge kinds: contains: 1589 · imports: 1396 · calls: 696 · imports_from: 540 · MODIFIES: 238 · ON_BRANCH: 116 · method: 101 · references: 79 · PARENT_OF: 54 · inherits: 12 · implements: 5 · cites: 4 · re_exports: 4
+- Edge kinds: contains: 1592 · imports: 1396 · calls: 696 · imports_from: 540 · MODIFIES: 238 · ON_BRANCH: 117 · method: 101 · references: 79 · PARENT_OF: 55 · inherits: 12 · implements: 5 · cites: 4 · re_exports: 4
 
 
 ## Input Scope
 - Requested: auto
 - Resolved: committed (source: default-auto)
-- Included files: 250 · Candidates: 671
-- Excluded: 0 untracked · 23725 ignored · 5 sensitive · 0 missing committed
+- Included files: 250 · Candidates: 683
+- Excluded: 5 untracked · 23725 ignored · 5 sensitive · 0 missing committed
 - Recommendation: Use --scope all or graphify.yaml inputs.corpus for a knowledge-base folder.
 
 ## Graph Freshness
-- Built from Git commit: `21825a0`
+- Built from Git commit: `6617105`
 - Compare this hash to `git rev-parse HEAD` before trusting freshness-sensitive graph output.
 ## God Nodes (most connected - your core abstractions)
 1. `db` - 54 edges
@@ -35,15 +35,15 @@
 
 ## Surprising Connections (you probably didn't know these)
 - `assertBranchCanFulfill()` --calls--> `OrderSourceError`  [EXTRACTED]
-  src/services/branch/orderSourceService.ts → src/services/branch/orderSourceService.ts  _Bridges community 24 → community 29_
+  src/services/branch/orderSourceService.ts → src/services/branch/orderSourceService.ts  _Bridges community 23 → community 29_
 - `createConversation()` --calls--> `resolveBranchForChat()`  [EXTRACTED]
   src/services/chat/chatService.ts → src/services/chat/chatService.ts  _Bridges community 44 → community 26_
 - `d4f150d chore: restore recovered application files` --ON_BRANCH--> `restore-recovered-files`  [EXTRACTED]
-  git → git  _Bridges community 12 → community 11_
+  git → git  _Bridges community 12 → community 10_
 - `notify()` --calls--> `NotificationError`  [EXTRACTED]
   src/services/notifications/notificationService.ts → src/services/notifications/notificationService.ts  _Bridges community 52 → community 33_
 - `addFlashSaleItem()` --calls--> `assertItemNotDuplicated()`  [EXTRACTED]
-  src/services/promo/flashSaleRepository.ts → src/services/promo/flashSaleRepository.ts  _Bridges community 48 → community 38_
+  src/services/promo/flashSaleRepository.ts → src/services/promo/flashSaleRepository.ts  _Bridges community 49 → community 38_
 
 ## Communities
 
@@ -89,11 +89,11 @@ Nodes (38): AssembleBranchesOptions, BranchAvailability, BranchAvailabilityOptio
 
 ### Community 10 - "Community 10"
 Cohesion: 0.10
-Nodes (35): base32Decode(), base32Encode(), buildOtpauthUri(), counterToBuffer(), generateRecoveryCodes(), generateTotpSecret(), hotp(), normalizeRecoveryCode() (+27 more)
+Nodes (47): backup/pre-secret-clean-main, backup/pre-secret-clean-recovery, main, rescue-recovered-15020f0, restore-recovered-files, sanitized-main, 020d2b2 docs(checklist): audit status Phase 3 Advanced, 4 baris partial jadi [~] dan rekap dihitung ulang, 0bc44bb feat(BR-013): dashboard cabang (+39 more)
 
 ### Community 11 - "Community 11"
-Cohesion: 0.11
-Nodes (46): backup/pre-secret-clean-main, backup/pre-secret-clean-recovery, main, rescue-recovered-15020f0, restore-recovered-files, sanitized-main, 020d2b2 docs(checklist): audit status Phase 3 Advanced, 4 baris partial jadi [~] dan rekap dihitung ulang, 0bc44bb feat(BR-013): dashboard cabang (+38 more)
+Cohesion: 0.10
+Nodes (35): base32Decode(), base32Encode(), buildOtpauthUri(), counterToBuffer(), generateRecoveryCodes(), generateTotpSecret(), hotp(), normalizeRecoveryCode() (+27 more)
 
 ### Community 12 - "Community 12"
 Cohesion: 0.07
@@ -140,12 +140,12 @@ Cohesion: 0.12
 Nodes (30): assertFlashSaleDiscount(), assertFlashSaleItemInput(), assertFlashSalePerUserLimit(), assertFlashSaleStock(), assertFlashSaleTitle(), assertFlashSaleWindow(), evaluateFlashSalePurchase(), FLASH_SALE_DISCOUNT_TYPES (+22 more)
 
 ### Community 23 - "Community 23"
-Cohesion: 0.12
-Nodes (24): buildCsv(), buildExport(), escapeCsvValue(), ExportColumn, ExportFormat, ExportResult, ExportType, unsupportedFormatError() (+16 more)
+Cohesion: 0.11
+Nodes (27): assertBranchCanFulfill(), assertFulfillmentMode(), branchSellableStock(), BranchShipmentItem, BranchShipmentPlan, BranchSnapshot, BranchSnapshotInput, BranchTaggedItem (+19 more)
 
 ### Community 24 - "Community 24"
 Cohesion: 0.12
-Nodes (26): assertBranchCanFulfill(), assertFulfillmentMode(), branchSellableStock(), BranchShipmentItem, BranchShipmentPlan, BranchSnapshot, BranchSnapshotInput, BranchTaggedItem (+18 more)
+Nodes (24): buildCsv(), buildExport(), escapeCsvValue(), ExportColumn, ExportFormat, ExportResult, ExportType, unsupportedFormatError() (+16 more)
 
 ### Community 25 - "Community 25"
 Cohesion: 0.13
@@ -232,24 +232,24 @@ Cohesion: 0.22
 Nodes (4): LogisticProvider, pickNumber(), pickString(), TembusOnDemandProvider
 
 ### Community 46 - "Community 46"
+Cohesion: 0.15
+Nodes (14): flashSaleItems, flashSalePurchases, flashSales, orderDisputes, orderLogs, payments, paymentWebhooks, productImages (+6 more)
+
+### Community 47 - "Community 47"
 Cohesion: 0.18
 Nodes (4): LogisticProvider, pickNumber(), pickString(), TembusAggregatorProvider
 
-### Community 47 - "Community 47"
+### Community 48 - "Community 48"
 Cohesion: 0.26
 Nodes (15): authMiddleware(), BranchScopeOptions, clearRevocationCache(), isTokenRevoked(), requireRole(), revokeToken(), signAccessToken(), signJwt() (+7 more)
 
-### Community 48 - "Community 48"
+### Community 49 - "Community 49"
 Cohesion: 0.19
 Nodes (15): addFlashSaleItem(), createFlashSale(), deleteFlashSale(), getFlashSaleRecord(), getFlashSaleView(), removeFlashSaleItem(), updateFlashSale(), updateFlashSaleItem() (+7 more)
 
-### Community 49 - "Community 49"
+### Community 50 - "Community 50"
 Cohesion: 0.26
 Nodes (13): checkoutRoutes, addCartItem(), calculateShippingRates(), Cart, CartItem, clearCart(), getCart(), memoryCarts (+5 more)
-
-### Community 50 - "Community 50"
-Cohesion: 0.18
-Nodes (12): flashSaleItems, flashSalePurchases, flashSales, orderDisputes, orderLogs, payments, paymentWebhooks, productImages (+4 more)
 
 ### Community 51 - "Community 51"
 Cohesion: 0.21
@@ -368,7 +368,7 @@ Cohesion: 1.00
 Nodes (2): admin_permission_grants, users
 
 ## Knowledge Gaps
-- **407 isolated node(s):** `categories`, `promos`, `settings`, `store_locations`, `users` (+402 more)
+- **410 isolated node(s):** `categories`, `promos`, `settings`, `store_locations`, `users` (+405 more)
   These have ≤1 connection - possible missing edges or undocumented components.
 - **Thin community `Community 53`** (1 nodes): `LogisticAggregator`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
@@ -384,14 +384,14 @@ Nodes (2): admin_permission_grants, users
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `db` connect `Community 3` to `Community 63`, `Community 39`, `Community 64`, `Community 17`, `Community 65`, `Community 10`, `Community 9`, `Community 34`, `Community 40`, `Community 24`, `Community 20`, `Community 8`, `Community 23`, `Community 25`, `Community 26`, `Community 2`, `Community 1`, `Community 28`, `Community 15`, `Community 29`, `Community 6`, `Community 33`, `Community 52`, `Community 42`, `Community 5`, `Community 38`, `Community 14`, `Community 7`, `Community 12`, `Community 19`, `Community 49`, `Community 13`, `Community 0`, `Community 57`, `Community 30`, `Community 32`?**
+- **Why does `db` connect `Community 3` to `Community 63`, `Community 39`, `Community 64`, `Community 17`, `Community 65`, `Community 11`, `Community 9`, `Community 34`, `Community 40`, `Community 23`, `Community 20`, `Community 8`, `Community 24`, `Community 25`, `Community 26`, `Community 2`, `Community 1`, `Community 28`, `Community 15`, `Community 29`, `Community 6`, `Community 33`, `Community 52`, `Community 42`, `Community 5`, `Community 38`, `Community 14`, `Community 7`, `Community 12`, `Community 19`, `Community 50`, `Community 13`, `Community 0`, `Community 57`, `Community 30`, `Community 32`?**
   _High betweenness centrality (0.077) - this node is a cross-community bridge._
 - **Why does `TembusOnDemandProvider` connect `Community 45` to `Community 12`, `Community 21`?**
   _High betweenness centrality (0.013) - this node is a cross-community bridge._
-- **Why does `TembusAggregatorProvider` connect `Community 46` to `Community 12`, `Community 21`?**
+- **Why does `TembusAggregatorProvider` connect `Community 47` to `Community 12`, `Community 21`?**
   _High betweenness centrality (0.013) - this node is a cross-community bridge._
 - **What connects `categories`, `promos`, `settings` to the rest of the system?**
-  _407 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _410 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Community 0` be split into smaller, more focused modules?**
   _Cohesion score 0.05067920585161965 - nodes in this community are weakly interconnected._
 - **Should `Community 1` be split into smaller, more focused modules?**

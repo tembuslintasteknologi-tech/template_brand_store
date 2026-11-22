@@ -43,6 +43,7 @@ import { chatAdminRoutes, chatRoutes } from './routes/chat.js';
 import { cartAdminRoutes, cartRoutes } from './routes/cart.js';
 import { realtimeRoutes } from './routes/realtime.js';
 import { pricingAdminRoutes, pricingPublicRoutes } from './routes/pricing.js';
+import { subsidyAdminRoutes, subsidyBranchRoutes } from './routes/subsidy.js';
 import { recommendationPublicRoutes } from './routes/recommendations.js';
 import { pingDatabase } from './db/index.js';
 import { redisPing } from './config/redis.js';
@@ -196,6 +197,8 @@ export function createApp() {
   api.route('/admin', financeAdminRoutes);
   api.route('/admin', adminBranchRoutes);
   api.route('/branch', branchRoutes);
+api.route('/branch/subsidy', subsidyBranchRoutes);
+api.route('/admin', subsidyAdminRoutes);
   api.route('/flash-sales', flashSaleRoutes);
   api.route('/admin', flashSaleAdminRoutes);
   api.route('/loyalty', loyaltyRoutes);

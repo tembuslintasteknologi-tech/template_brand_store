@@ -259,7 +259,7 @@
     "video": []
   },
   "total_files": 250,
-  "total_words": 191548,
+  "total_words": 193207,
   "needs_graph": true,
   "warning": null,
   "skipped_sensitive": [
@@ -272,7 +272,7 @@
   "graphifyignore_patterns": 0,
   "git": {
     "source_owner": "git",
-    "source_hash": "21825a026d257937324dd74170e826ca7d429f45",
+    "source_hash": "66171050e7d7a4a4a24e291d6f2c8272fd2d4587",
     "branches": [
       "backup/pre-secret-clean-main",
       "backup/pre-secret-clean-recovery",
@@ -290,10 +290,10 @@
     "source": "default-auto",
     "root": ".",
     "git_root": "..",
-    "head": "21825a026d257937324dd74170e826ca7d429f45",
-    "candidate_count": 671,
+    "head": "66171050e7d7a4a4a24e291d6f2c8272fd2d4587",
+    "candidate_count": 683,
     "included_count": 250,
-    "excluded_untracked_count": 0,
+    "excluded_untracked_count": 5,
     "excluded_ignored_count": 23725,
     "excluded_sensitive_count": 5,
     "missing_committed_count": 0,

@@ -2579,3 +2579,131 @@ Catatan format:
 - Sanitasi adalah pengaman batas tulis, bukan pengganti escaping output. Renderer tetap wajib
   meng-escape saat menampilkan HTML.
 - Enkripsi field sensitif, TLS 1.3, dan backup terjadwal tetap di luar item ini dan tetap `[~]`.
+
+
+---
+
+## 2026-11-22 - Ongkir Gratis Cross-Subsidy per Cabang (PRC-005)
+
+Item ini menambahkan gratis ongkir yang dikonfigurasi admin cabang sendiri, dengan super admin
+hanya memantau laba/rugi tanpa approval. Ongkir untuk satu produk target dapat ditanggung dengan
+tiga mode: `absorb_on_target`, `cross_subsidy`, atau `manual`. Rekomendasi dihitung dari data
+transaksi cabang sendiri, bukan model eksternal.
+
+### 1. Typecheck
+
+Command:
+```powershell
+npx tsc --noEmit
+```
+```
+TSC_EXIT=0
+```
+
+### 2. Lint
+
+Command:
+```powershell
+npm run lint
+```
+```
+✖ 29 problems (0 errors, 29 warnings)
+
+LINT_EXIT=0
+```
+29 warning tetap kode lama, tidak ada warning baru dari item ini.
+
+### 3. Unit test item
+
+Command:
+```powershell
+npx tsx --test src/tests/shippingSubsidy.test.ts
+```
+```
+1..10
+# tests 32
+# suites 10
+# pass 32
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2260.0856
+```
+
+### 4. Unit test penuh
+
+Command:
+```powershell
+npm test
+```
+```
+1..443
+# tests 916
+# suites 71
+# pass 916
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 10565.899
+```
+Naik dari 884 test / 61 suite menjadi 916 test / 71 suite karena `shippingSubsidy.test.ts`
+menambah 32 test di 10 suite.
+
+### 5. Format file baru
+
+Command:
+```powershell
+npx prettier --check --end-of-line auto `
+  src/services/subsidy/subsidyEngine.ts src/services/subsidy/subsidyRepository.ts `
+  src/routes/subsidy.ts src/tests/shippingSubsidy.test.ts
+```
+```
+Checking formatting...
+All matched files use Prettier code style!
+[prettier exit: 0]
+```
+Empat file baru dirapikan dengan `prettier --write --end-of-line auto` sebelum check. File lama
+yang ikut disentuh tetap membawa drift format baseline HEAD, jadi tidak dijadikan gate.
+
+### 6. Bug yang ditemukan dan diperbaiki
+
+- `clipped` di `subsidyEngine.ts` sebelumnya membandingkan persentase yang sudah dipotong ceiling
+  dengan dirinya sendiri, sehingga selalu `false`. `buildAllocation` sekarang menerima
+  `requestedMarkupPercent` (persentase sebelum clamp) dan membandingkannya dengan nilai yang
+  benar-benar dipakai. Peta `requestedPercent` mengikuti penambahan pada putaran realokasi.
+- Dua ekspektasi test salah hitung: 15% dari 33.333 adalah 4.999,95 (bukan 499,95) dan total
+  `markupCollected` untuk 2 unit adalah 9.999,9. Engine sudah benar, test yang dikoreksi.
+- Token admin test dikoreksi ke `mock-admin-token` sesuai `src/middleware/auth.ts`.
+
+### 7. Yang berubah
+
+- `src/services/subsidy/subsidyEngine.ts`: mesin murni untuk mode, plafon markup
+  (`min(maxMarkupPercent, ruang ke compareAtPrice)`), pembagian revenue share donor, alokasi
+  berulang dengan `unallocatedAmount`, rekomendasi, verdict, dan penerapan markup ke baris cart.
+- `src/services/subsidy/subsidyRepository.ts`: baca kandidat donor dari transaksi cabang, snapshot
+  rekomendasi ke plan, CRUD plan, ledger `shippingSubsidyEvents`, dan laporan monitoring.
+- `src/routes/subsidy.ts`: `GET /api/v1/branch/subsidy/plans`,
+  `POST /api/v1/branch/subsidy/plans/recommendation`, `POST /api/v1/branch/subsidy/plans`,
+  `PATCH`/`DELETE /api/v1/branch/subsidy/plans/:id`, `GET /api/v1/branch/subsidy/performance`,
+  dan `GET /api/v1/admin/subsidy/monitoring`. Cabang selalu diambil dari `branchScope`, bukan body.
+- `src/services/order/orderCreateService.ts`: memilih satu plan aktif per order (plan tertua yang
+  targetnya ada di keranjang), menerapkan markup snapshot, dan menulis ledger hanya untuk order
+  satu cabang.
+- `src/services/auth/permissions.ts`: scope `subsidy.view` dan `subsidy.manage` masuk
+  `ADMIN_PERMISSIONS`, `PERMISSION_DESCRIPTIONS`, dan `BRANCH_ADMIN_DEFAULTS`.
+- `src/db/schema.ts`: tabel `shippingSubsidyPlans` dan `shippingSubsidyEvents`.
+- `drizzle/0019_shipping_subsidy.sql`: DDL idempoten untuk dua tabel dan indeks unik
+  `(branch_id, target_product_id)`.
+- `src/app.ts`: mount `/api/v1/branch/subsidy` dan `/api/v1/admin`.
+- `src/tests/shippingSubsidy.test.ts`: 32 test, termasuk guard route 401/403.
+
+### 8. Batas yang diketahui
+
+- Subsidi hanya berlaku untuk order satu cabang. Order multi cabang memakai ongkir normal supaya
+  nominal yang diserap tidak ambigu.
+- Rekomendasi memakai data transaksi yang sudah ada (unit terjual, omzet, `compareAtPrice`). Kalau
+  brand ingin sinyal klik atau view, datanya belum ada di skema.
+- Verifikasi route memakai `app.request` karena PostgreSQL lokal masih menolak login dan listener
+  nyata tidak tersedia di mesin ini.

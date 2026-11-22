@@ -1028,3 +1028,62 @@ export const customerGroupMembers = pgTable('customer_group_members', {
   groupUserUidx: uniqueIndex('customer_group_members_group_user_uidx').on(table.groupId, table.userId),
   userIdx: index('customer_group_members_user_idx').on(table.userId),
 }));
+
+// PRC-005: free shipping cross subsidy, configured per branch.
+//
+// A plan is one free-shipping target plus the markups that pay for it. The accepted values are
+// frozen into the row (`appliedMarkups`, `expectedRecovery`, `unallocatedAmount`) so checkout
+// never recomputes a percentage while a customer is paying.
+export const shippingSubsidyPlans = pgTable('shipping_subsidy_plans', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  branchId: uuid('branch_id')
+    .notNull()
+    .references(() => storeLocations.id, { onDelete: 'cascade' }),
+  name: varchar('name', { length: 150 }).notNull(),
+  targetProductId: uuid('target_product_id')
+    .notNull()
+    .references(() => products.id, { onDelete: 'cascade' }),
+  mode: varchar('mode', { length: 20 }).notNull().default('cross_subsidy'),
+  shippingCost: decimal('shipping_cost', { precision: 12, scale: 2 }).notNull().default('0'),
+  maxMarkupPercent: decimal('max_markup_percent', { precision: 5, scale: 2 }).notNull().default('15'),
+  appliedMarkups: jsonb('applied_markups').notNull().default([]),
+  expectedRecovery: decimal('expected_recovery', { precision: 12, scale: 2 }).notNull().default('0'),
+  unallocatedAmount: decimal('unallocated_amount', { precision: 12, scale: 2 }).notNull().default('0'),
+  verdict: varchar('verdict', { length: 20 }).notNull().default('break_even'),
+  isActive: boolean('is_active').notNull().default(true),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  // One plan per target per branch keeps the checkout tie-break trivial.
+  branchTargetUidx: uniqueIndex('shipping_subsidy_plans_branch_target_uidx').on(
+    table.branchId,
+    table.targetProductId
+  ),
+  branchActiveIdx: index('shipping_subsidy_plans_branch_active_idx').on(table.branchId, table.isActive),
+}));
+
+// PRC-005 ledger: one row per order that actually received free shipping. Monitoring reads this
+// table, never the plan projection, so a seller decision is judged by real money.
+export const shippingSubsidyEvents = pgTable('shipping_subsidy_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  planId: uuid('plan_id').references(() => shippingSubsidyPlans.id, { onDelete: 'set null' }),
+  branchId: uuid('branch_id').references(() => storeLocations.id, { onDelete: 'set null' }),
+  orderId: uuid('order_id')
+    .notNull()
+    .references(() => orders.id, { onDelete: 'cascade' }),
+  targetProductId: uuid('target_product_id').references(() => products.id, { onDelete: 'set null' }),
+  mode: varchar('mode', { length: 20 }).notNull(),
+  shippingAbsorbed: decimal('shipping_absorbed', { precision: 12, scale: 2 }).notNull().default('0'),
+  markupCollected: decimal('markup_collected', { precision: 12, scale: 2 }).notNull().default('0'),
+  netAmount: decimal('net_amount', { precision: 12, scale: 2 }).notNull().default('0'),
+  markupSnapshot: jsonb('markup_snapshot').notNull().default([]),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  branchCreatedIdx: index('shipping_subsidy_events_branch_created_idx').on(
+    table.branchId,
+    table.createdAt
+  ),
+  orderIdx: index('shipping_subsidy_events_order_idx').on(table.orderId),
+  planIdx: index('shipping_subsidy_events_plan_idx').on(table.planId),
+}));

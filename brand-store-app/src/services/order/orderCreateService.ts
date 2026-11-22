@@ -28,6 +28,8 @@ import {
   type FulfillmentMode,
   type FulfillmentSource,
 } from '../branch/orderSourceService.js';
+import { applySubsidyMarkups } from '../subsidy/subsidyEngine.js';
+import { recordSubsidyEvent, resolveActiveSubsidyPlan } from '../subsidy/subsidyRepository.js';
 
 export interface CreateOrderItemInput {
   productId: string;
@@ -83,6 +85,19 @@ export interface CreatedOrderResult {
   fulfillmentSource: FulfillmentSource;
   shipments: BranchShipmentPlan[];
   items: CreatedOrderItem[];
+  /** PRC-005: present only when a free-shipping plan actually applied to this order. */
+  subsidy: OrderSubsidyResult | null;
+}
+
+export interface OrderSubsidyResult {
+  planId: string;
+  planName: string;
+  mode: string;
+  targetProductId: string;
+  shippingAbsorbed: number;
+  markupCollected: number;
+  netAmount: number;
+  markups: Array<{ productId: string; markupPercent: number }>;
 }
 
 function money(value: number): string {
@@ -223,6 +238,82 @@ export async function createOrderWithItems(input: CreateOrderInput): Promise<Cre
     });
   }
 
+  // PRC-005: a branch may give free shipping on one product and cover that shipping from
+  // markups. It only applies to a single-branch order: with two branches one shipping number
+  // cannot be split honestly, so the order keeps normal shipping instead of guessing.
+  let subsidy: OrderSubsidyResult | null = null;
+  let markupCollected = 0;
+  const quotedShipping = roundMoney(Math.max(0, Number(input.shippingAmount ?? 0)));
+  const cartBranchIds = Array.from(
+    new Set(drafts.map((draft) => draft.sourceBranchId).filter((id): id is string => Boolean(id)))
+  );
+
+  let pendingSubsidy: {
+    plan: NonNullable<Awaited<ReturnType<typeof resolveActiveSubsidyPlan>>>;
+    application: ReturnType<typeof applySubsidyMarkups>;
+  } | null = null;
+
+  if (cartBranchIds.length === 1) {
+    try {
+      const plan = await resolveActiveSubsidyPlan(
+        cartBranchIds[0],
+        Array.from(new Set(drafts.map((draft) => draft.productId)))
+      );
+      if (plan) {
+        // The accepted snapshot is applied as is. No percentage is recalculated here, so the
+        // customer pays exactly what the seller approved.
+        const application = applySubsidyMarkups(
+          drafts.map((draft) => ({
+            productId: draft.productId,
+            unitPrice: parseFloat(draft.unitPrice),
+            quantity: draft.quantity,
+          })),
+          plan.appliedMarkups
+        );
+        pendingSubsidy = { plan, application };
+      }
+    } catch (err: any) {
+      // A subsidy problem must never block a sale.
+      console.warn('[order-create] subsidy unavailable, charging normal shipping:', err?.message);
+    }
+  }
+
+  if (pendingSubsidy?.plan) {
+    const { plan, application } = pendingSubsidy;
+    markupCollected = application.markupCollected;
+    application.lines.forEach((line, index) => {
+      const draft = drafts[index];
+      draft.unitPrice = money(line.unitPrice);
+      draft.totalPrice = money(line.unitPrice * line.quantity);
+      if (line.markupPercent > 0) {
+        draft.productSnapshot = {
+          ...draft.productSnapshot,
+          subsidy: {
+            planId: plan.id,
+            planName: plan.name,
+            mode: plan.mode,
+            markupPercent: line.markupPercent,
+            markupAmountPerUnit: line.markupAmountPerUnit,
+          },
+        };
+      }
+    });
+    subsidy = {
+      planId: plan.id,
+      planName: plan.name,
+      mode: plan.mode,
+      targetProductId: plan.targetProductId,
+      shippingAbsorbed: 0,
+      markupCollected,
+      netAmount: 0,
+      markups: plan.appliedMarkups,
+    };
+  }
+
+  // Markups change line totals, so the item sum is rebuilt from the final lines instead of
+  // trusting the pre-markup accumulator.
+  itemsTotal = roundMoney(drafts.reduce((sum, draft) => sum + parseFloat(draft.totalPrice), 0));
+
   const fulfillmentSource = resolveFulfillmentSource(
     drafts.map((draft) => ({ branchId: draft.sourceBranchId }))
   );
@@ -235,7 +326,15 @@ export async function createOrderWithItems(input: CreateOrderInput): Promise<Cre
     }))
   );
 
-  const shippingAmount = roundMoney(Math.max(0, Number(input.shippingAmount ?? 0)));
+  // When a plan applies, the customer pays zero shipping and the branch absorbs the quoted
+  // amount. The ledger records that absorbed amount, not the plan projection.
+  const absorbedShipping = subsidy ? quotedShipping : 0;
+  const shippingAmount = subsidy ? 0 : quotedShipping;
+  if (subsidy) {
+    subsidy.shippingAbsorbed = absorbedShipping;
+    subsidy.netAmount = roundMoney(markupCollected - absorbedShipping);
+  }
+
   const discountAmount = roundMoney(Math.max(0, Number(input.discountAmount ?? 0)));
   const totalAmount = roundMoney(Math.max(0, itemsTotal + shippingAmount - discountAmount));
 
@@ -247,6 +346,7 @@ export async function createOrderWithItems(input: CreateOrderInput): Promise<Cre
         service: input.shipping.service,
         name: input.shipping.name ?? null,
         cost: shippingAmount,
+        absorbedCost: absorbedShipping,
       }
     : null;
 
@@ -273,6 +373,22 @@ export async function createOrderWithItems(input: CreateOrderInput): Promise<Cre
     });
   }
 
+  if (subsidy) {
+    await recordSubsidyEvent({
+      planId: subsidy.planId,
+      branchId: cartBranchIds[0] ?? null,
+      orderId: newOrder.id,
+      targetProductId: subsidy.targetProductId,
+      mode: subsidy.mode,
+      shippingAbsorbed: absorbedShipping,
+      markupCollected,
+      markups: subsidy.markups,
+    }).catch((err: any) => {
+      // The sale is already committed; a ledger hiccup must not turn it into a 500.
+      console.warn('[order-create] subsidy ledger write failed:', err?.message);
+    });
+  }
+
   notifyOrderEvent(input.customerId, 'created', {
     orderNumber,
     totalAmount: money(totalAmount),
@@ -289,5 +405,6 @@ export async function createOrderWithItems(input: CreateOrderInput): Promise<Cre
     fulfillmentSource,
     shipments,
     items: drafts,
+    subsidy,
   };
 }

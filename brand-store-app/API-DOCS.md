@@ -1119,3 +1119,51 @@ Setiap response API membawa dua header korelasi:
 Kirim `traceparent` dari gateway bila ada; server memakai trace yang sama. Header yang tidak valid
 diabaikan, bukan ditolak. Lampirkan `x-trace-id` saat melaporkan bug atau mencari log. Detail env dan
 cara menjalankan Jaeger ada di `docs/OPERATIONS.md`.
+
+
+## Gratis Ongkir Cross-Subsidy per Cabang (PRC-005)
+
+Admin cabang mengatur rencana gratis ongkir untuk cabangnya sendiri. Super admin hanya memantau
+laba/rugi lewat endpoint monitoring dan tidak punya jalur approval. Cabang selalu diambil dari
+scope token (`X-Branch-Id`), bukan dari body, sehingga admin cabang tidak bisa menyetel cabang lain.
+
+### Mode
+
+| Mode | Arti |
+| --- | --- |
+| `absorb_on_target` | Margin produk target yang menanggung ongkir. |
+| `cross_subsidy` | Produk donor lain menaikkan harga untuk menutup ongkir target. |
+| `manual` | Admin menetapkan persentase markup per produk sendiri. |
+
+Rekomendasi dihitung dari data transaksi cabang (unit terjual, omzet, plafon `compareAtPrice`),
+bukan dari model eksternal. Plafon markup = `min(maxMarkupPercent, sisa ruang ke compareAtPrice)`.
+Sisa yang tidak bisa ditutup dilaporkan sebagai `unallocatedAmount`, tidak disembunyikan.
+
+### Endpoint cabang
+
+Semua butuh Bearer admin dan scope cabang.
+
+| Method | Path | Permission | Fungsi |
+| --- | --- | --- | --- |
+| GET | `/api/v1/branch/subsidy/plans` | `subsidy.view` | Daftar rencana cabang. |
+| POST | `/api/v1/branch/subsidy/plans/recommendation` | `subsidy.view` | Hitung rekomendasi tanpa menyimpan. |
+| POST | `/api/v1/branch/subsidy/plans` | `subsidy.manage` | Simpan rencana (rekomendasi di-snapshot). |
+| PATCH | `/api/v1/branch/subsidy/plans/:id` | `subsidy.manage` | Ubah rencana. |
+| DELETE | `/api/v1/branch/subsidy/plans/:id` | `subsidy.manage` | Hapus rencana. |
+| GET | `/api/v1/branch/subsidy/performance` | `subsidy.view` | Ringkasan serapan dan markup cabang. |
+
+### Endpoint super admin
+
+| Method | Path | Permission | Fungsi |
+| --- | --- | --- | --- |
+| GET | `/api/v1/admin/subsidy/monitoring` | `subsidy.view` | Agregasi ledger lintas cabang, status laba/rugi/impas. |
+
+### Perilaku checkout
+
+- Satu plan aktif per order: plan tertua yang produk targetnya ada di keranjang.
+- Plan unik per `(branch_id, target_product_id)`.
+- Persentase markup memakai snapshot saat plan diterima, jadi checkout tidak menghitung ulang.
+- Subsidi hanya untuk order satu cabang. Order multi cabang memakai ongkir normal agar nominal
+  yang diserap tetap eksak.
+- Ledger mencatat `shippingAbsorbed` dan `markupCollected` nyata per order, dan monitoring
+  mengagregasi ledger, bukan proyeksi.

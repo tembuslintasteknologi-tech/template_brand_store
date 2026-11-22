@@ -258,6 +258,7 @@ Kabar baiknya, sisi logistik sudah siap: `logisticProvider.ts` menerima `origin.
 
 - [x] Multi-warehouse inventory (INV-007, INV-008): stok per cabang, reservasi terpisah per cabang, dan transfer stok antar cabang dengan alur draft/approve/ship/receive/cancel. Bukti: `branchStock.test.ts`, `stockTransfer.test.ts`, `branchAvailability.test.ts`, `branchReservation.test.ts`, 64 test lulus.
 - [x] Pricing engine lanjutan: dynamic, tiered, customer group (PRC-002..004): mesin harga murni di `src/services/pricing/pricingEngine.ts` dan repositori di `src/services/pricing/pricingRepository.ts`. Tiga tipe aturan: `dynamic` (jendela waktu, zona waktu dihitung dari `startAt`/`endAt`), `tiered` (bracket kuantitas, tier `minQuantity` tertinggi yang tercapai), dan `customer_group` (slug grup). Diskon tidak ditumpuk per baris: engine memilih satu aturan terbaik (persentase terbesar, lalu priority, lalu nama/id) supaya hasil quote deterministik. Harga varian menang atas `products.basePrice`, varian yang bukan milik produk ditolak `PRODUCT_VARIANT_NOT_FOUND`. Identitas pembeli untuk quote hanya dari bearer token, jadi grup tidak bisa diakui sendiri lewat body. Hook di `orderCreateService.createOrderWithItems` membaca aturan dan grup sekali per order lalu menyimpan snapshot `pricing`; kegagalan baca aturan atau grup hanya warning dan order jatuh ke harga katalog supaya pricing tidak memblokir penjualan. Endpoint publik `POST /api/v1/pricing/quote` plus admin `pricing/rules`, `pricing/groups`, `pricing/groups/:id/members` dengan guard `promos.view`/`promos.manage`. DDL `drizzle/0017_pricing_engine.sql`. Bukti: `pricingEngine.test.ts`, 13 test lulus. Angka kebijakan (zona waktu, batas tier wholesale, definisi grup) tetap milik brand dan dipasok lewat data aturan, bukan hardcode.
+- [x] Ongkir gratis cross-subsidy per cabang (PRC-005): admin cabang yang mengatur rencananya, super admin hanya memantau laba/rugi tanpa approval. Tiga mode di `src/services/subsidy/subsidyEngine.ts` dan repositori `subsidyRepository.ts`: `absorb_on_target` (margin produk target yang menanggung ongkir), `cross_subsidy` (produk donor lain menaikkan harga untuk menutup ongkir), dan `manual` (admin menetapkan persentase per produk). Rekomendasi dihitung dari data transaksi cabang sendiri (unit terjual, omzet, plafon `compareAtPrice`), bukan LLM. Plafon markup = `min(plan.maxMarkupPercent, sisa ruang ke compareAtPrice)`, sisa yang tak tertutup dilaporkan sebagai `unallocatedAmount` dan tidak disembunyikan. Rekomendasi yang diterima di-snapshot ke plan sehingga checkout tidak menghitung ulang persentase. Satu plan aktif per order (plan tertua yang targetnya ada di keranjang) dan plan unik per `(branch_id, target_product_id)`. Subsidi hanya berlaku untuk order satu cabang; order multi cabang tetap ongkir normal supaya nominal yang diserap tetap eksak. Ledger mencatat `shippingAbsorbed` dan `markupCollected` nyata per order, dan monitoring mengagregasi ledger. Endpoint cabang `GET /api/v1/branch/subsidy/plans`, `POST /api/v1/branch/subsidy/plans/recommendation`, `POST /api/v1/branch/subsidy/plans`, `PATCH`/`DELETE /api/v1/branch/subsidy/plans/:id`, `GET /api/v1/branch/subsidy/performance`, plus admin `GET /api/v1/admin/subsidy/monitoring`, dengan guard `subsidy.view`/`subsidy.manage`. DDL `drizzle/0019_shipping_subsidy.sql`. Bukti: `shippingSubsidy.test.ts`, 32 test lulus.
 - [x] Aggregator logistik multi-provider + rate comparison + failover (AGG-001..004): registry provider pluggable, `compareRates` lintas provider urut biaya, `pickCheapest`/`pickFastest`, dan failover saat satu provider gagal. Bukti: `logistics.test.ts` dan `tembusLogistics.test.ts`, 22 test lulus.
 - [ ] Adapter Stripe / DOKU / BNPL
 - [x] Rekomendasi produk AI: recommender berbasis data transaksi sendiri, bukan LLM, karena PRD hanya menyebut "AI recommendations" tanpa provider. Tiga sinyal digabung: co-purchase (produk yang muncul di order lunas yang sama dengan seed, bobot 60 dan dinormalisasi `sharedOrders / max(seedOrders, 1)` lalu di-clamp 1), category affinity (bobot 20), dan popularity (bobot 20, dinormalisasi unit terjual tertinggi). Aturan murni di `src/services/recommendations/recommendationEngine.ts` (12 ekspor termasuk `clampRecommendationLimit`, `normalizeSeedProductIds`, `rankRecommendations`, `describeRecommendationBasis`), query di `src/services/recommendations/recommendationRepository.ts` dengan batas kandidat co-purchase 50, popularity 60, category 40, newest 20 lalu dedupe sebelum ambil baris produk. Seed non-UUID dibuang sebelum menyentuh Postgres supaya query tidak abort, `limit` rusak atau nol jatuh ke default 8 dengan langit-langit 20 dan maksimal 10 seed. Cold start tetap mengisi shelf: produk published dan stok tersedia diurutkan `createdAt` terbaru lalu judul lalu id. Endpoint publik `GET /api/v1/recommendations?productIds=&limit=`, `GET /api/v1/recommendations/trending?limit=`, dan `GET /api/v1/products/:slug/recommendations?limit=`, masing-masing membawa `meta.basis` yang melaporkan sinyal item teratas yang benar-benar dipakai (bukan sinyal yang diharapkan) supaya label shelf tidak menipu. Bukti: `recommendations.test.ts`, 12 test lulus. Tidak butuh kredensial. Bobot sinyal adalah keputusan brand dan bisa diubah di engine tanpa mengubah query.
@@ -305,15 +306,15 @@ Belum ada satu pun item yang bisa dieksekusi karena template belum matang (cart,
 
 ## Rekap Progress
 
-Dihitung dari 192 item checkbox di dokumen ini (recount 2026-11-20; baris RTC-006 yang sebelumnya dobel sudah dihapus, angka 154/33 dari recount 2026-11-16, 159/28 dari 2026-11-17, dan 166/8/18 dari 2026-11-19 sudah usang).
+Dihitung dari 193 item checkbox di dokumen ini (recount 2026-11-22; baris RTC-006 yang sebelumnya dobel sudah dihapus, angka 154/33 dari recount 2026-11-16, 159/28 dari 2026-11-17, 166/8/18 dari 2026-11-19, dan 192/167/8/17 dari 2026-11-20 sudah usang karena PRC-005 masuk).
 
 | Status | Jumlah | Arti |
 |---|---|---|
-| `[x]` DONE | 167 | kode dipakai + lulus unit test / bukti perintah |
+| `[x]` DONE | 168 | kode dipakai + lulus unit test / bukti perintah |
 | `[~]` PARTIAL | 8 | sebagian sub-item sudah ada |
 | `[ ]` BELUM | 17 | belum dikerjakan |
 
-Progres nyata: Phase 0, Phase 1, Phase 2, dan Fase 2.5 selesai penuh. Phase 3 sudah menutup dua sub-baris realtime terakhir (indikator mengetik dan status online agen) di samping baris penuh sebelumnya (flash sale, loyalty, referral, wallet, optimasi API mobile, banner analytics dan targeting, live chat, abandoned cart recovery, 2FA TOTP admin), dengan tiga baris partial (analytics keuangan, moderasi manual, load test). Phase 4 sudah menutup enam baris: multi-warehouse inventory (INV-007, INV-008), aggregator logistik multi-provider (AGG-001..004), granular admin permission scopes (AUT-013), pricing engine lanjutan (PRC-002..004), A/B testing banner (CMS-005), dan rekomendasi produk. Section Keamanan & Operasional menutup lima baris (PII masking, IP allowlist admin, four golden signals plus alert threshold, OpenTelemetry tracing, ganti password admin default) dan menyisakan tiga baris partial (enkripsi AES-256 plus TLS 1.3, backup terjadwal, compliance legal). Sisa pekerjaan terbesar ada di Phase 4 (adapter pembayaran dan BNPL, marketing automation, scheduled report) dan itu semuanya menunggu kredensial atau spesifikasi eksternal. Baris partial dan kosong sudah memuat aksi manusia yang diperlukan supaya bisa dikerjakan tanpa menebak.
+Progres nyata: Phase 0, Phase 1, Phase 2, dan Fase 2.5 selesai penuh. Phase 3 sudah menutup dua sub-baris realtime terakhir (indikator mengetik dan status online agen) di samping baris penuh sebelumnya (flash sale, loyalty, referral, wallet, optimasi API mobile, banner analytics dan targeting, live chat, abandoned cart recovery, 2FA TOTP admin), dengan tiga baris partial (analytics keuangan, moderasi manual, load test). Phase 4 sudah menutup tujuh baris: multi-warehouse inventory (INV-007, INV-008), aggregator logistik multi-provider (AGG-001..004), granular admin permission scopes (AUT-013), pricing engine lanjutan (PRC-002..004), ongkir gratis cross-subsidy per cabang (PRC-005), A/B testing banner (CMS-005), dan rekomendasi produk. Section Keamanan & Operasional menutup lima baris (PII masking, IP allowlist admin, four golden signals plus alert threshold, OpenTelemetry tracing, ganti password admin default) dan menyisakan tiga baris partial (enkripsi AES-256 plus TLS 1.3, backup terjadwal, compliance legal). Sisa pekerjaan terbesar ada di Phase 4 (adapter pembayaran dan BNPL, marketing automation, scheduled report) dan itu semuanya menunggu kredensial atau spesifikasi eksternal. Baris partial dan kosong sudah memuat aksi manusia yang diperlukan supaya bisa dikerjakan tanpa menebak.
 
 ### Bukti perintah terakhir
 
@@ -322,8 +323,8 @@ $ cd brand-store-app && npx tsc --noEmit
 [tsc exit: 0]
 
 $ cd brand-store-app && npx prettier --check --end-of-line auto \
-    src/app.ts src/middleware/csrf.ts src/middleware/sanitization.ts \
-    src/tests/csrf.test.ts src/tests/sanitization.test.ts
+    src/services/subsidy/subsidyEngine.ts src/services/subsidy/subsidyRepository.ts \
+    src/routes/subsidy.ts src/tests/shippingSubsidy.test.ts
 Checking formatting...
 All matched files use Prettier code style!
 [prettier exit: 0]   <-- `--end-of-line auto` wajib di repo ini karena file ber-CRLF
@@ -332,10 +333,17 @@ $ cd brand-store-app && npm run lint
 ✖ 29 problems (0 errors, 29 warnings)
 [lint exit: 0]
 
+$ cd brand-store-app && npx tsx --test src/tests/shippingSubsidy.test.ts
+# tests 32
+# suites 10
+# pass 32
+# fail 0
+[subsidy test exit: 0]
+
 $ cd brand-store-app && npm test
-# tests 884
-# suites 61
-# pass 884
+# tests 916
+# suites 71
+# pass 916
 # fail 0
 # cancelled 0
 # skipped 0
@@ -348,7 +356,7 @@ repo masih gagal di 133 file yang sudah tidak rapi sejak sebelum hari ini. Karen
 format per item hanya dijalankan pada file yang benar-benar disentuh item tersebut, bukan seluruh
 repo. Merapikan 133 file sekaligus akan mengaburkan diff setiap item.
 
-Baseline sebelum 2026-11-19 adalah 777 test. Kenaikan 76 test berasal dari `pricingEngine.test.ts` (13), `bannerExperiment.test.ts` (16), `recommendations.test.ts` (12), `piiMasking.test.ts` (9), `adminIpAllowlist.test.ts` (8), `metrics.test.ts` (11), dan `adminPasswordPolicy.test.ts` (7). Tambahan 2026-11-20 adalah 8 test `tracing.test.ts` (853 menjadi 861). Tambahan 2026-11-21 adalah 23 test dari keamanan web: `csrf.test.ts` 8 test dan `sanitization.test.ts` 18 test menggantikan 3 test lama yang hanya memeriksa versi stub (861 menjadi 884).
+Baseline sebelum 2026-11-19 adalah 777 test. Kenaikan 76 test berasal dari `pricingEngine.test.ts` (13), `bannerExperiment.test.ts` (16), `recommendations.test.ts` (12), `piiMasking.test.ts` (9), `adminIpAllowlist.test.ts` (8), `metrics.test.ts` (11), dan `adminPasswordPolicy.test.ts` (7). Tambahan 2026-11-20 adalah 8 test `tracing.test.ts` (853 menjadi 861). Tambahan 2026-11-21 adalah 23 test dari keamanan web: `csrf.test.ts` 8 test dan `sanitization.test.ts` 18 test menggantikan 3 test lama yang hanya memeriksa versi stub (861 menjadi 884). Tambahan 2026-11-22 adalah 32 test `shippingSubsidy.test.ts` untuk PRC-005 (884 menjadi 916).
 
 Smoke test HTTP nyata (29/29) dan verifikasi migrasi + seed tercatat lengkap di `AUDIT-REPORT.md` §3. Smoke test belum bisa dijalankan ulang sekarang karena kredensial `postgres` lokal belum diketahui (lihat blocker di bawah).
 

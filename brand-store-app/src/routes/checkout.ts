@@ -112,6 +112,7 @@ checkoutRoutes.post('/', authMiddleware, async (c) => {
           fulfillmentSource: created.fulfillmentSource,
           shipments: created.shipments,
           shipping: selected,
+          subsidy: created.subsidy,
           branch: options.branch,
           availableModes: options.modes,
           distanceKm: options.distanceKm,

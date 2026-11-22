@@ -1,0 +1,105 @@
+@import 'tailwindcss';
+
+/*
+ * Brand-neutral design tokens. A brand rollout only has to remap these variables; no component
+ * hardcodes a colour. The palette is deliberately warm-neutral instead of the default blue so the
+ * console does not look like every other generated admin template.
+ */
+@theme {
+  --color-canvas: #f4f2ec;
+  --color-surface: #ffffff;
+  --color-sunken: #edeae2;
+  --color-ink: #16181c;
+  --color-ink-soft: #4d525a;
+  --color-muted: #646a72;
+  --color-line: #e2ded4;
+  --color-line-strong: #8b857a;
+
+  --color-accent: #1f4f5f;
+  --color-accent-hover: #173d49;
+  --color-accent-soft: #e3edf0;
+  --color-accent-ink: #ffffff;
+
+  --color-good: #17603c;
+  --color-good-soft: #e5f1ea;
+  --color-warn: #855700;
+  --color-warn-soft: #f6ecd8;
+  --color-bad: #9f2b1e;
+  --color-bad-soft: #f7e5e2;
+
+  --radius-card: 0.75rem;
+  --radius-control: 0.5rem;
+
+  --font-sans:
+    'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* A single, always-visible focus treatment. Never remove it. */
+  :focus-visible {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    background-color: var(--color-accent-soft);
+    color: var(--color-ink);
+  }
+}
+
+@layer utilities {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .skip-link {
+    position: absolute;
+    left: -9999px;
+    top: 0.5rem;
+    z-index: 50;
+    padding: 0.75rem 1rem;
+    background-color: var(--color-accent);
+    color: var(--color-accent-ink);
+    border-radius: var(--radius-control);
+  }
+
+  .skip-link:focus {
+    left: 0.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

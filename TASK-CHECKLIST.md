@@ -269,6 +269,14 @@ Kabar baiknya, sisi logistik sudah siap: `logisticProvider.ts` menerima `origin.
 
 ---
 
+## Console Admin (tahap 1, di luar PRD)
+
+Folder `admin-console/` adalah UI terpisah dari backend. Backend tidak diubah, dan console memakai endpoint yang sudah ada. Tujuannya supaya admin pusat dan admin cabang punya permukaan kerja tanpa menunggu desain brand.
+
+- [x] Admin console tahap 1 (`admin-console/`): Vite + React 19 + TypeScript + TanStack Query + Tailwind v4, brand-neutral lewat token warna di `src/styles.css`. Halaman: login (termasuk langkah 2FA), dashboard pusat (KPI total, tren 7/30/90 hari, peringatan, pesanan terbaru), rencana ongkir cabang (daftar, aktif/nonaktif, hapus), editor rencana (produk target, tiga mode, biaya ongkir, plafon markup, rekomendasi dari riwayat transaksi), performa cabang, dan monitoring pusat read-only tanpa tombol approval. Navigasi mengikuti scope server (`capabilitiesFor`), `/admin/*` tetap dijaga backend, dan halaman awal ditentukan scope bukan URL tetap. Chart digambar sebagai SVG manual dengan tabel fallback, dan setiap tampilan data punya state loading, kosong, dan error. Typecheck exit 0, lint 0 error, build 108 modul (JS 378 kB, CSS 25,8 kB), 36 test lulus lewat `node --import tsx --test`, preview `dist/` membalas HTTP 200 termasuk fallback SPA. Catatan: verifikasi tidak menembak backend hidup karena Postgres lokal menolak login, jadi bukti render memakai SSR test dan unit test, bukan klik-tembus ke API.
+
+---
+
 ## Keamanan & Operasional (lintas phase)
 
 - [~] Enkripsi field sensitif AES-256, TLS 1.3: AES-256-GCM untuk secret TOTP sudah ada di `src/services/auth/secretBox.ts`, TLS 1.3 baru sebatas konfigurasi reverse proxy di `docs/OPERATIONS.md` dan belum diverifikasi di server nyata
@@ -306,15 +314,15 @@ Belum ada satu pun item yang bisa dieksekusi karena template belum matang (cart,
 
 ## Rekap Progress
 
-Dihitung dari 193 item checkbox di dokumen ini (recount 2026-11-22; baris RTC-006 yang sebelumnya dobel sudah dihapus, angka 154/33 dari recount 2026-11-16, 159/28 dari 2026-11-17, 166/8/18 dari 2026-11-19, dan 192/167/8/17 dari 2026-11-20 sudah usang karena PRC-005 masuk).
+Dihitung dari 194 item checkbox di dokumen ini (recount 2026-11-22; console admin tahap 1 menambah satu baris setelah hitungan 193; baris RTC-006 yang sebelumnya dobel sudah dihapus, angka 154/33 dari recount 2026-11-16, 159/28 dari 2026-11-17, 166/8/18 dari 2026-11-19, dan 192/167/8/17 dari 2026-11-20 sudah usang karena PRC-005 masuk).
 
 | Status | Jumlah | Arti |
 |---|---|---|
-| `[x]` DONE | 168 | kode dipakai + lulus unit test / bukti perintah |
+| `[x]` DONE | 169 | kode dipakai + lulus unit test / bukti perintah |
 | `[~]` PARTIAL | 8 | sebagian sub-item sudah ada |
 | `[ ]` BELUM | 17 | belum dikerjakan |
 
-Progres nyata: Phase 0, Phase 1, Phase 2, dan Fase 2.5 selesai penuh. Phase 3 sudah menutup dua sub-baris realtime terakhir (indikator mengetik dan status online agen) di samping baris penuh sebelumnya (flash sale, loyalty, referral, wallet, optimasi API mobile, banner analytics dan targeting, live chat, abandoned cart recovery, 2FA TOTP admin), dengan tiga baris partial (analytics keuangan, moderasi manual, load test). Phase 4 sudah menutup tujuh baris: multi-warehouse inventory (INV-007, INV-008), aggregator logistik multi-provider (AGG-001..004), granular admin permission scopes (AUT-013), pricing engine lanjutan (PRC-002..004), ongkir gratis cross-subsidy per cabang (PRC-005), A/B testing banner (CMS-005), dan rekomendasi produk. Section Keamanan & Operasional menutup lima baris (PII masking, IP allowlist admin, four golden signals plus alert threshold, OpenTelemetry tracing, ganti password admin default) dan menyisakan tiga baris partial (enkripsi AES-256 plus TLS 1.3, backup terjadwal, compliance legal). Sisa pekerjaan terbesar ada di Phase 4 (adapter pembayaran dan BNPL, marketing automation, scheduled report) dan itu semuanya menunggu kredensial atau spesifikasi eksternal. Baris partial dan kosong sudah memuat aksi manusia yang diperlukan supaya bisa dikerjakan tanpa menebak.
+Progres nyata: Phase 0, Phase 1, Phase 2, dan Fase 2.5 selesai penuh. Phase 3 sudah menutup dua sub-baris realtime terakhir (indikator mengetik dan status online agen) di samping baris penuh sebelumnya (flash sale, loyalty, referral, wallet, optimasi API mobile, banner analytics dan targeting, live chat, abandoned cart recovery, 2FA TOTP admin), dengan tiga baris partial (analytics keuangan, moderasi manual, load test). Phase 4 sudah menutup tujuh baris: multi-warehouse inventory (INV-007, INV-008), aggregator logistik multi-provider (AGG-001..004), granular admin permission scopes (AUT-013), pricing engine lanjutan (PRC-002..004), ongkir gratis cross-subsidy per cabang (PRC-005), A/B testing banner (CMS-005), dan rekomendasi produk. Section Keamanan & Operasional menutup lima baris (PII masking, IP allowlist admin, four golden signals plus alert threshold, OpenTelemetry tracing, ganti password admin default) dan menyisakan tiga baris partial (enkripsi AES-256 plus TLS 1.3, backup terjadwal, compliance legal). Section Console Admin menutup satu baris baru di luar PRD, yaitu UI tahap 1 untuk admin pusat dan admin cabang. Sisa pekerjaan terbesar ada di Phase 4 (adapter pembayaran dan BNPL, marketing automation, scheduled report) dan itu semuanya menunggu kredensial atau spesifikasi eksternal. Baris partial dan kosong sudah memuat aksi manusia yang diperlukan supaya bisa dikerjakan tanpa menebak.
 
 ### Bukti perintah terakhir
 

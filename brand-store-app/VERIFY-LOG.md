@@ -2707,3 +2707,122 @@ yang ikut disentuh tetap membawa drift format baseline HEAD, jadi tidak dijadika
   brand ingin sinyal klik atau view, datanya belum ada di skema.
 - Verifikasi route memakai `app.request` karena PostgreSQL lokal masih menolak login dan listener
   nyata tidak tersedia di mesin ini.
+
+## 2026-11-22 - Console Admin Tahap 1 (admin-console)
+
+Item ini menambahkan UI admin terpisah di folder `admin-console/`, setelah PRC-005 menyediakan
+endpoint subsidi. Backend tidak diubah. Console melayani admin pusat (`admin`) dan admin cabang
+(`branch_admin`), dengan navigasi dan halaman awal mengikuti scope yang diberikan server.
+
+### 1. Typecheck
+
+Command:
+```powershell
+cd admin-console
+npm run typecheck
+```
+```
+> tembus-admin-console@0.1.0 typecheck
+> tsc --noEmit
+
+TYPECHECK_EXIT=0
+```
+
+### 2. Lint
+
+Command:
+```powershell
+npm run lint
+```
+```
+> tembus-admin-console@0.1.0 lint
+> eslint src tests vite.config.ts
+
+LINT_EXIT=0
+```
+Tidak ada warning dan tidak ada error. `admin-console/` memakai flat config sendiri, terpisah dari
+konfigurasi backend.
+
+### 3. Unit test dan SSR render test
+
+Command:
+```powershell
+npm test
+```
+```
+# tests 36
+# pass 36
+# fail 0
+TEST_EXIT=0
+```
+Test menutup format angka Indonesia, aturan izin dan navigasi, validasi form rencana, HTTP client
+(envelope, header, 401, error jaringan), serta render login dan metrik subsidi lewat
+`react-dom/server`.
+
+### 4. Build produksi
+
+Command:
+```powershell
+npm run build
+```
+```
+vite v8.3.8 building client environment for production...
+✓ 108 modules transformed.
+dist/index.html                   0.49 kB │ gzip:   0.29 kB
+dist/assets/index-C-twFxII.css   25.80 kB │ gzip:   5.88 kB
+dist/assets/index-BC8YbSyO.js   378.08 kB │ gzip: 112.82 kB
+✓ built in 223ms
+BUILD_EXIT=0
+```
+
+### 5. Preview hasil build
+
+Command:
+```powershell
+npm run preview -- --port 4173
+Invoke-WebRequest http://localhost:4173/ -UseBasicParsing
+Invoke-WebRequest http://localhost:4173/subsisdy-tidak-ada -UseBasicParsing
+```
+```
+STATUS: 200
+SPA FALLBACK STATUS: 200
+```
+`dist/index.html` tersaji dan rute yang tidak dikenal tetap membalas 200 supaya router sisi klien
+yang menampilkan halaman 404. Preview dihentikan setelah dua request.
+
+### 6. Bug yang ditemukan dan diperbaiki
+
+- Test `manual mode demands at least one donor and rejects a broken row` gagal karena
+  `validatePlanForm` menyimpan error per baris sebagai `manualMarkups.<index>.<field>`, sedangkan
+  assertion memeriksa kunci `manualMarkups`. Kode editor sudah benar dan memang membaca kunci per
+  baris, jadi assertion yang dikoreksi menjadi `manualMarkups.0.productId` dan
+  `manualMarkups.0.markupPercent`.
+- `tests/http.test.ts` gagal typecheck karena `let seen: Headers | null = null` menyempit ke `never`
+  setelah closure. Diganti objek `captured` supaya tipe tidak menyempit.
+- Import `SkeletonRows` yang tidak terpakai di halaman performa dihapus setelah tabel rencana per
+  rencana dipindah ke pola tanpa skeleton ganda.
+
+### 7. Yang berubah
+
+- `admin-console/`: scaffold Vite, TypeScript, Tailwind v4, QueryClient, router, dan ESLint flat
+  config.
+- `admin-console/src/lib/`: HTTP client dengan envelope dan `ApiError`, session storage, format
+  Rupiah dan tanggal Indonesia, aturan izin, helper validasi subsidi.
+- `admin-console/src/auth/`: provider sesi, guard login, guard scope, penolakan role di luar staf.
+- `admin-console/src/features/`: query per domain dan komponen dashboard, subsidi, serta metrik
+  bersama.
+- `admin-console/src/pages/`: login, dashboard, daftar rencana, editor rencana, performa cabang,
+  monitoring pusat, tanpa akses, dan 404.
+- `admin-console/tests/`: 36 test tanpa database.
+- `admin-console/README.md`: cara jalan, peran, isi tahap 1, dan batas yang diketahui.
+
+### 8. Batas yang diketahui
+
+- Console tahap 1 belum punya storefront customer, CRUD produk, pesanan, kurir, editor izin,
+  manajemen pengguna, maupun ekspor CSV/PDF.
+- Verifikasi tidak menembak backend hidup karena PostgreSQL lokal menolak login dan Docker tidak
+  tersedia. Bukti yang ada adalah typecheck, lint, unit test, SSR render test, build, dan preview
+  statis, bukan klik-tembus ke API nyata.
+- Saat mengedit rencana lama, label produk donor bisa tampil sebagai potongan ID karena backend
+  menyimpan `appliedMarkups` hanya sebagai `productId`.
+

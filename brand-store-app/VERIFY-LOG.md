@@ -2826,3 +2826,20 @@ yang menampilkan halaman 404. Preview dihentikan setelah dua request.
 - Saat mengedit rencana lama, label produk donor bisa tampil sebagai potongan ID karena backend
   menyimpan `appliedMarkups` hanya sebagai `productId`.
 
+### 9. Commit dan push
+
+Command:
+```powershell
+git add -A -- ':!*.file'
+git -c user.name="tembus-bot" -c user.email="bot@tembus.local" commit -m "feat(admin-console): UI admin pusat dan cabang tahap 1"
+git push origin main
+git rev-list --left-right --count origin/main...HEAD
+```
+```
+2b0dc68 feat(admin-console): UI admin pusat dan cabang tahap 1
+To https://github.com/tembuslintasteknologi-tech/template_brand_store.git
+   d2de2b3..2b0dc68  main -> main
+0	0
+```
+Working tree setelah push hanya menyisakan `.file` yang tidak ikut di-commit.
+

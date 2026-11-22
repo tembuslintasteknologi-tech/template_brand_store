@@ -3063,3 +3063,353 @@ LINT_EXIT=0
   dilaporkan sebagai temuan terpisah.
 - Pengurangan stok untuk order `pending` belum terlihat, perlu dicek apakah memang terjadi saat
   pembayaran.
+
+---
+
+## 2026-11-22 - Perbaikan Jalur Migrasi Database (Runner SQL + Baseline)
+
+### 1. Masalah
+
+`npm run db:migrate` dan `bun run db:migrate` tidak bisa dipakai pada repo ini. Ada dua sebab
+terpisah, dan keduanya harus dibereskan supaya database baru bisa dibangun dari nol.
+
+- `drizzle.config.ts` mengimpor `./src/config/unifiedConfig.js`. drizzle-kit membundel file config
+  dengan esbuild sendiri, sehingga specifier `.js` yang menunjuk sumber TypeScript tidak resolve
+  dan perintah gagal sebelum menyentuh database.
+- `drizzle/meta/_journal.json` hanya mencatat dua entry, `0000_init` dan `0006_complete_db_tables`,
+  padahal folder `drizzle/` berisi 20 file SQL tulisan tangan. `drizzle-kit migrate` mengikuti
+  journal, jadi `0001` sampai `0005` dan `0007` sampai `0019` akan dilewati dan database baru
+  berakhir setengah jadi.
+
+### 2. Bukti journal tidak lengkap
+
+Command:
+```powershell
+Get-Content drizzle/meta/_journal.json -Raw
+(Get-ChildItem drizzle -Filter *.sql).Count
+```
+```
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1794285949477,
+      "tag": "0000_init",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1731257756000,
+      "tag": "0006_complete_db_tables",
+      "breakpoints": true
+    }
+  ]
+}
+20
+```
+
+### 3. Drift yang ditemukan lebih dulu
+
+Sebelum runner ditulis, 20 file SQL yang ada dijalankan berurutan ke database kosong
+`brand_store_probe` lewat `psql -v ON_ERROR_STOP=1`. Semua file OK, tetapi jumlah tabelnya tidak
+sama dengan database acuan.
+
+Command:
+```powershell
+Get-ChildItem drizzle -Filter "*.sql" | Sort-Object Name | ForEach-Object {
+  Get-Content $_.FullName -Raw | docker exec -i tembus-brandstore-db psql -U postgres -d brand_store_probe -v ON_ERROR_STOP=1 -q -f -
+}
+```
+```
+OK   0000_init.sql
+OK   0001_shipments.sql
+OK   0002_admin_logs.sql
+OK   0003_schema_drift.sql
+OK   0004_content.sql
+OK   0005_notifications.sql
+OK   0006_complete_db_tables.sql
+OK   0007_branches.sql
+OK   0008_stock_transfers.sql
+OK   0009_flash_sale_limits.sql
+OK   0010_loyalty.sql
+OK   0011_referral.sql
+OK   0012_wallet_ledger.sql
+OK   0013_banner_events.sql
+OK   0014_pagination_indexes.sql
+OK   0015_chat_cart_recovery_2fa.sql
+OK   0016_admin_permissions.sql
+OK   0017_pricing_engine.sql
+OK   0018_banner_ab.sql
+OK   0019_shipping_subsidy.sql
+```
+```
+brand_store_probe : 55 tabel
+brand_store       : 57 tabel
+only in brand_store: review_helpful_votes, user_devices
+only in probe      : (kosong)
+```
+Dua tabel itu ada di `src/db/schema.ts` dan dipakai `reviewService.ts` serta `pushService.ts`,
+tetapi tidak pernah dibuat oleh file migrasi mana pun. Keduanya hanya masuk lewat `drizzle-kit
+push`, jadi instalasi baru dari SQL selalu kehilangan dua tabel tersebut.
+
+### 4. Migrasi baru 0020
+
+`drizzle/0020_review_votes_devices.sql` menutup drift itu. Ditulis idempotent
+(`CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`) supaya database yang sudah punya
+tabelnya tidak gagal, dan nama index serta constraint ditulis eksplisit supaya cocok dengan
+`schema.ts`:
+
+- `review_helpful_votes`: PK `id`, `review_id`, `user_id`, `created_at`, unique
+  `review_helpful_review_user_idx (review_id, user_id)`, index `review_helpful_review_idx`,
+  FK ke `reviews` dan `users` dengan `ON DELETE CASCADE`.
+- `user_devices`: PK `id`, `user_id`, `platform`, `token`, `device_name`, `app_version`,
+  `is_active`, `last_used_at`, `created_at`, `updated_at`, unique `user_devices_token_unique`,
+  index `user_devices_user_idx`, `user_devices_platform_idx`, FK ke `users` dengan cascade.
+
+### 5. Runner `src/db/migrate.ts`
+
+`drizzle-kit migrate` tidak dipakai. Penggantinya runner SQL kecil dengan aturan yang eksplisit:
+
+- Membaca semua `drizzle/*.sql`, urut nama file.
+- Ledger `public.schema_migrations (name PK, checksum, applied_at)`. Nama ini sengaja beda dari
+  `__drizzle_migrations` milik drizzle-kit, jadi tidak bertabrakan.
+- Checksum sha256 per file. File yang sudah tercatat lalu isinya berubah akan menghentikan proses
+  dengan exit 1, bukan dilewati diam-diam.
+- Tiap file dijalankan dalam satu transaksi bersama insert ledger-nya, jadi satu file gagal tidak
+  meninggalkan skema setengah jadi.
+- `pg_advisory_lock` menjaga dua proses tidak menjalankan migrasi bersamaan. Koneksi dibatasi
+  `max: 1` supaya lock dan insert memakai koneksi fisik yang sama.
+- Mode `--dry-run`, `--status`, dan `--baseline`.
+- `--baseline` hanya mencatat file sebagai sudah diterapkan tanpa menjalankan SQL. Ini untuk
+  database lama yang skemanya sudah lengkap tetapi belum punya ledger (misalnya dibangun
+  `drizzle-kit push`). Ditolak kalau ledger sudah berisi baris, dan ditolak kalau database masih
+  kosong.
+
+Pemeriksaan pendukung: tidak ada file migrasi yang memuat `BEGIN`/`COMMIT`/`ROLLBACK` eksplisit
+maupun `CONCURRENTLY`, jadi membungkus tiap file dalam transaksi aman.
+
+Command:
+```powershell
+(Select-String -Path "drizzle\*.sql" -Pattern '^\s*(BEGIN|COMMIT|ROLLBACK)\s*;' | Measure-Object).Count
+(Select-String -Path "drizzle\*.sql" -Pattern 'CONCURRENTLY' | Measure-Object).Count
+(Select-String -Path "drizzle\*.sql" -Pattern '\$\$' | Measure-Object).Count
+```
+```
+0
+0
+0
+```
+
+### 6. Bukti apply pada database kosong
+
+Command:
+```powershell
+docker exec tembus-brandstore-db psql -U postgres -c "CREATE DATABASE brand_store_migrate_test"
+$env:DATABASE_URL="postgres://postgres:postgres@localhost:55432/brand_store_migrate_test"
+node --import tsx/esm src/db/migrate.ts --status
+node --import tsx/esm src/db/migrate.ts
+```
+```
+Tercatat : 0 file
+Menunggu : 21 file
+  pending  0000_init.sql
+  pending  0001_shipments.sql
+  ...
+```
+```
+  ok  0000_init.sql (130 ms)
+  ok  0001_shipments.sql (23 ms)
+  ok  0002_admin_logs.sql (18 ms)
+  ok  0003_schema_drift.sql (34 ms)
+  ok  0004_content.sql (32 ms)
+  ok  0005_notifications.sql (37 ms)
+  ok  0006_complete_db_tables.sql (298 ms)
+  ok  0007_branches.sql (50 ms)
+  ok  0008_stock_transfers.sql (28 ms)
+  ok  0009_flash_sale_limits.sql (21 ms)
+  ok  0010_loyalty.sql (39 ms)
+  ok  0011_referral.sql (51 ms)
+  ok  0012_wallet_ledger.sql (8 ms)
+  ok  0013_banner_events.sql (20 ms)
+  ok  0014_pagination_indexes.sql (14 ms)
+  ok  0015_chat_cart_recovery_2fa.sql (53 ms)
+  ok  0016_admin_permissions.sql (16 ms)
+  ok  0017_pricing_engine.sql (54 ms)
+  ok  0018_banner_ab.sql (34 ms)
+  ok  0019_shipping_subsidy.sql (39 ms)
+  ok  0020_review_votes_devices.sql (33 ms)
+
+Selesai. Diterapkan sekarang: 21, total tercatat: 21.
+```
+
+### 7. Bukti bentuk akhir skema sama dengan database acuan
+
+Command:
+```powershell
+docker exec tembus-brandstore-db psql -U postgres -d brand_store_migrate_test -t -c "select count(*) from information_schema.tables where table_schema='public'"
+# lalu bandingkan daftar tabel dengan brand_store, ledger dikecualikan
+Compare-Object (daftar brand_store) (daftar brand_store_migrate_test tanpa schema_migrations)
+```
+```
+58            (termasuk schema_migrations)
+57            (tabel bisnis)
+IDENTIK       (selisih daftar tabel vs brand_store: kosong)
+```
+
+### 8. Bukti idempotensi (re-run)
+
+Command:
+```powershell
+node --import tsx/esm src/db/migrate.ts
+```
+```
+Semua 21 migrasi sudah diterapkan. Tidak ada yang dijalankan.
+exit=0
+```
+
+### 9. Bukti checksum drift ditolak
+
+Command:
+```powershell
+docker exec tembus-brandstore-db psql -U postgres -d brand_store_migrate_test -q -c "update schema_migrations set checksum='deadbeef' where name='0006_complete_db_tables.sql'"
+node --import tsx/esm src/db/migrate.ts
+```
+```
+CHECKSUM BERUBAH 0006_complete_db_tables.sql
+  tercatat: deadbeef
+  sekarang: 66b6a281fd3694d9a98028ae6973d8cb03146fed3d8db914d781ee3e6ea4e409
+  File yang sudah pernah diterapkan tidak boleh diubah. Buat migrasi baru.
+exit=1
+```
+
+### 10. Bukti `--baseline` untuk database lama
+
+Database `brand_store_baseline_test` diisi 21 file SQL lewat `psql` tanpa ledger, persis kondisi
+database yang dibangun `drizzle-kit push`. Hasilnya 57 tabel, ledger belum ada.
+
+Command:
+```powershell
+$env:DATABASE_URL="postgres://postgres:postgres@localhost:55432/brand_store_baseline_test"
+node --import tsx/esm src/db/migrate.ts --baseline
+node --import tsx/esm src/db/migrate.ts
+node --import tsx/esm src/db/migrate.ts --baseline
+```
+```
+Baseline selesai: 21 file dicatat sebagai sudah diterapkan (57 tabel terdeteksi). Tidak ada SQL yang dijalankan.
+```
+```
+Semua 21 migrasi sudah diterapkan. Tidak ada yang dijalankan.
+```
+```
+Baseline dibatalkan: schema_migrations sudah berisi 21 baris. Baseline hanya boleh sekali, sebelum ada migrasi yang benar-benar dijalankan.
+exit=1
+```
+Baseline pada database kosong juga ditolak, supaya tidak ada yang mengira skema sudah terbentuk:
+```
+Baseline dibatalkan: database masih kosong. Jalankan db:migrate biasa supaya SQL-nya benar-benar dieksekusi.
+exit=1
+```
+
+### 11. Bukti jalur perintah `bun run db:migrate`
+
+Command:
+```powershell
+docker exec tembus-brandstore-db psql -U postgres -c "CREATE DATABASE brand_store_bun_test"
+$env:DATABASE_URL="postgres://postgres:postgres@localhost:55432/brand_store_bun_test"
+cd brand-store-app
+bun run db:migrate
+```
+```
+$ node --import tsx/esm src/db/migrate.ts
+Folder migrasi : ...\brand-store-app\drizzle
+Jumlah file    : 21
+Database       : postgres://***@localhost:55432/brand_store_bun_test
+
+  ok  0000_init.sql (120 ms)
+  ...
+  ok  0020_review_votes_devices.sql (33 ms)
+
+Selesai. Diterapkan sekarang: 21, total tercatat: 21.
+exit=0
+```
+Verifikasi tabel pada database itu, termasuk dua tabel yang sebelumnya hilang:
+```
+58   (termasuk schema_migrations)
+57   (tabel bisnis)
+
+Table "public.review_helpful_votes"
+ "review_helpful_review_idx" btree (review_id)
+ "review_helpful_review_user_idx" UNIQUE, btree (review_id, user_id)
+ "review_helpful_votes_review_id_reviews_id_fk" FOREIGN KEY (review_id) REFERENCES reviews(id) ON DELETE CASCADE
+ "review_helpful_votes_user_id_users_id_fk" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+
+Table "public.user_devices"
+ "user_devices_platform_idx" btree (platform)
+ "user_devices_token_unique" UNIQUE CONSTRAINT, btree (token)
+ "user_devices_user_idx" btree (user_id)
+ "user_devices_user_id_users_id_fk" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+```
+
+### 12. Bukti `drizzle.config.ts` sudah bisa dimuat
+
+Command:
+```powershell
+Remove-Item Env:DATABASE_URL
+npx drizzle-kit export
+```
+```
+CREATE TABLE "admin_logs" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"actor_id" uuid,
+	"action" varchar(100) NOT NULL,
+	...
+exit=0
+```
+Config sekarang hanya memakai `dotenv` plus `process.env.DATABASE_URL`, tanpa impor dari `src/`,
+jadi perintah drizzle-kit lain (`generate`, `push`, `studio`) tidak lagi gagal di tahap config.
+
+### 13. Gate statis dan suite test
+
+Command:
+```powershell
+npx tsc --noEmit
+npx eslint "src/db/migrate.ts"
+$env:DATABASE_URL="postgres://postgres:postgres@localhost:55432/brand_store_migrate_test"
+$env:REDIS_URL="redis://localhost:56379"
+node --import tsx/esm --test "src/tests/**/*.test.ts"
+```
+```
+tsc exit=0
+eslint exit=0
+# tests 916
+# suites 71
+# pass 916
+# fail 0
+# cancelled 0
+# skipped 0
+```
+
+### 14. Yang berubah pada blok ini
+
+- `brand-store-app/src/db/migrate.ts` (baru)
+- `brand-store-app/drizzle/0020_review_votes_devices.sql` (baru)
+- `brand-store-app/drizzle.config.ts`
+- `brand-store-app/package.json` (`db:migrate`, `db:migrate:status`, `db:migrate:baseline`)
+
+### 15. Batas yang masih terbuka
+
+- `drizzle/meta/_journal.json` tetap tidak lengkap dan sengaja tidak disentuh. `db:generate` akan
+  membandingkan `schema.ts` dengan snapshot `0000`, jadi hasilnya tidak bisa dipakai langsung.
+  Jalur resmi sekarang runner SQL; `db:generate` dan `db:push` sebaiknya tidak dipakai lagi untuk
+  membentuk skema.
+- Database yang sudah hidup (`brand_store`, staging, produksi) harus menjalankan
+  `db:migrate --baseline` sekali sebelum `db:migrate` berikutnya. Ini belum dijalankan ke database
+  bersama mana pun, hanya ke database uji terpisah di port 55432.
+- `src/db/migrate.ts` belum punya unit test khusus. Buktinya berupa eksekusi nyata pada enam
+  database uji (kosong, re-run, checksum drift, baseline, baseline ditolak, `bun run`).
+- Runner belum menangani migrasi yang sengaja butuh di luar transaksi (misalnya
+  `CREATE INDEX CONCURRENTLY`). Kalau nanti dibutuhkan, perlu penanda per file.

@@ -1,25 +1,25 @@
 # Graph Report - .  (2026-11-22)
 
 ## Corpus Check
-- 255 files · ~202,176 words
+- 255 files · ~203,597 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 2089 nodes · 5057 edges · 84 communities detected
+- 2090 nodes · 5059 edges · 84 communities detected
 - Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS
 - Token cost: 0 input · 0 output
-- Edge kinds: contains: 1664 · imports: 1454 · calls: 747 · imports_from: 560 · MODIFIES: 238 · ON_BRANCH: 120 · method: 102 · references: 86 · PARENT_OF: 58 · inherits: 15 · implements: 5 · cites: 4 · re_exports: 4
+- Edge kinds: contains: 1664 · imports: 1454 · calls: 747 · imports_from: 560 · MODIFIES: 238 · ON_BRANCH: 121 · method: 102 · references: 86 · PARENT_OF: 59 · inherits: 15 · implements: 5 · cites: 4 · re_exports: 4
 
 
 ## Input Scope
 - Requested: auto
 - Resolved: committed (source: default-auto)
-- Included files: 255 · Candidates: 698
-- Excluded: 0 untracked · 23725 ignored · 5 sensitive · 0 missing committed
+- Included files: 255 · Candidates: 699
+- Excluded: 2 untracked · 23725 ignored · 5 sensitive · 0 missing committed
 - Recommendation: Use --scope all or graphify.yaml inputs.corpus for a knowledge-base folder.
 
 ## Graph Freshness
-- Built from Git commit: `a7bd068`
+- Built from Git commit: `ad9429f`
 - Compare this hash to `git rev-parse HEAD` before trusting freshness-sensitive graph output.
 ## God Nodes (most connected - your core abstractions)
 1. `db` - 55 edges
@@ -84,8 +84,8 @@ Cohesion: 0.07
 Nodes (46): reviewHelpfulVotes, reviewReports, reviews, ALLOWED_ATTRIBUTES, ALLOWED_TAGS, decodeNumericEntities(), DROP_WITH_CONTENT, dropBlockedElements() (+38 more)
 
 ### Community 9 - "Community 9"
-Cohesion: 0.10
-Nodes (50): backup/pre-secret-clean-main, backup/pre-secret-clean-recovery, main, rescue-recovered-15020f0, restore-recovered-files, sanitized-main, 020d2b2 docs(checklist): audit status Phase 3 Advanced, 4 baris partial jadi [~] dan rekap dihitung ulang, 0bc44bb feat(BR-013): dashboard cabang (+42 more)
+Cohesion: 0.09
+Nodes (51): backup/pre-secret-clean-main, backup/pre-secret-clean-recovery, main, rescue-recovered-15020f0, restore-recovered-files, sanitized-main, 020d2b2 docs(checklist): audit status Phase 3 Advanced, 4 baris partial jadi [~] dan rekap dihitung ulang, 0bc44bb feat(BR-013): dashboard cabang (+43 more)
 
 ### Community 10 - "Community 10"
 Cohesion: 0.09

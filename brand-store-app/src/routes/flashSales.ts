@@ -121,8 +121,10 @@ flashSaleRoutes.post('/:id/items/:itemId/purchase', authMiddleware, async (c) =>
 
 /** Admin flash sale CRUD (FLS-001). */
 export const flashSaleAdminRoutes = new Hono();
-flashSaleAdminRoutes.use('*', featureGate('flash_sale'));
-flashSaleAdminRoutes.use('*', authMiddleware, adminOnlyMiddleware);
+// Scoped to this sub-app's paths: mounted under the shared /admin prefix, '*' would gate siblings.
+for (const path of ['/flash-sales', '/flash-sales/*']) {
+  flashSaleAdminRoutes.use(path, featureGate('flash_sale'), authMiddleware, adminOnlyMiddleware);
+}
 
 // GET /api/v1/admin/flash-sales
 flashSaleAdminRoutes.get('/flash-sales', async (c) => {

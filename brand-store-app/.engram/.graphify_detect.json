@@ -22,6 +22,7 @@
       "drizzle/0017_pricing_engine.sql",
       "drizzle/0018_banner_ab.sql",
       "drizzle/0019_shipping_subsidy.sql",
+      "drizzle/0020_review_votes_devices.sql",
       "eslint.config.js",
       "loadtest/k6-smoke.js",
       "scripts/admin-http-check.mjs",
@@ -38,6 +39,7 @@
       "src/config/redis.ts",
       "src/config/unifiedConfig.ts",
       "src/db/index.ts",
+      "src/db/migrate.ts",
       "src/db/promosSchema.ts",
       "src/db/schema.ts",
       "src/db/seed.ts",
@@ -263,8 +265,8 @@
     "image": [],
     "video": []
   },
-  "total_files": 255,
-  "total_words": 203597,
+  "total_files": 257,
+  "total_words": 206336,
   "needs_graph": true,
   "warning": null,
   "skipped_sensitive": [
@@ -277,14 +279,9 @@
   "graphifyignore_patterns": 0,
   "git": {
     "source_owner": "git",
-    "source_hash": "ad9429fac6487e0309a6cbc0f21729ad9b9c2f8f",
+    "source_hash": "1e5580b74ba55e4bd8e0e4037132c8dc48689025",
     "branches": [
-      "backup/pre-secret-clean-main",
-      "backup/pre-secret-clean-recovery",
-      "main",
-      "rescue-recovered-15020f0",
-      "restore-recovered-files",
-      "sanitized-main"
+      "main"
     ],
     "max_commits": 200,
     "active_within_days": 30
@@ -295,11 +292,11 @@
     "source": "default-auto",
     "root": ".",
     "git_root": "..",
-    "head": "ad9429fac6487e0309a6cbc0f21729ad9b9c2f8f",
-    "candidate_count": 699,
-    "included_count": 255,
-    "excluded_untracked_count": 2,
-    "excluded_ignored_count": 23725,
+    "head": "1e5580b74ba55e4bd8e0e4037132c8dc48689025",
+    "candidate_count": 702,
+    "included_count": 257,
+    "excluded_untracked_count": 5,
+    "excluded_ignored_count": 27131,
     "excluded_sensitive_count": 5,
     "missing_committed_count": 0,
     "warnings": [],

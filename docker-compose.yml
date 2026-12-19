@@ -13,9 +13,17 @@ services:
       - REDIS_URL=redis://redis:6379
       - JWT_SECRET=enterprise-secure-jwt-secret-change-me
       - CORS_ORIGIN=*
+      - STORAGE_ENDPOINT=storage
+      - STORAGE_PORT=9090
+      - STORAGE_BUCKET=brand-store
+      - STORAGE_ACCESS_KEY=minioadmin
+      - STORAGE_SECRET_KEY=minioadmin
+      - STORAGE_REGION=us-east-1
+      - STORAGE_USE_SSL=false
     depends_on:
       - postgres
       - redis
+      - storage
     restart: always
 
   postgres:
@@ -39,6 +47,33 @@ services:
       - redisdata:/data
     restart: always
 
+  # S3-compatible object storage for catalog media (CAT-004).
+  #
+  # `adobe/s3mock` stands in for MinIO: the public `minio/minio` image was removed from Docker Hub
+  # (404) and `quay.io/minio/minio` now returns 401, so a pinned mock keeps the compose stack
+  # runnable offline. The API only speaks the S3 API, so swapping this service for MinIO or a real
+  # S3 bucket is an env change, not a code change.
+  storage:
+    image: adobe/s3mock:5.2.3
+    ports:
+      - "9000:9090"
+    environment:
+      - COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS=brand-store
+      - COM_ADOBE_TESTING_S3MOCK_STORE_REGION=us-east-1
+      # s3mock defaults to a temp directory and wipes it on shutdown. These two keep objects.
+      - COM_ADOBE_TESTING_S3MOCK_STORE_ROOT=/s3mockroot
+      - COM_ADOBE_TESTING_S3MOCK_STORE_RETAIN_FILES_ON_EXIT=true
+    volumes:
+      - s3mockdata:/s3mockroot
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:9090/favicon.ico"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    restart: always
+
 volumes:
   pgdata:
   redisdata:
+  s3mockdata:

@@ -134,8 +134,10 @@ walletRoutes.post('/pay', authMiddleware, async (c) => {
 
 /** Admin wallet endpoints. */
 export const walletAdminRoutes = new Hono();
-walletAdminRoutes.use('*', featureGate('wallet'));
-walletAdminRoutes.use('*', authMiddleware, adminOnlyMiddleware);
+// Scoped to this sub-app's paths: mounted under the shared /admin prefix, '*' would gate siblings.
+for (const path of ['/wallets', '/wallets/*', '/orders/*']) {
+  walletAdminRoutes.use(path, featureGate('wallet'), authMiddleware, adminOnlyMiddleware);
+}
 
 // GET /api/v1/admin/wallets?limit=50
 walletAdminRoutes.get('/wallets', async (c) => {

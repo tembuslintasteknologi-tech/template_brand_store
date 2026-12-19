@@ -12,6 +12,22 @@ export const loginSchema = z.object({
   password: z.string(),
 });
 
+/**
+ * Media URL accepted on product payloads (CAT-004). Two shapes only: an absolute http(s) URL,
+ * because that is what a bucket or CDN origin returns, or the absolute path of the API proxy
+ * (`/api/v1/uploads/...`) used when no public origin is configured.
+ */
+export const mediaUrlSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(2048)
+  .refine(
+    // `(?!\/)` rejects protocol-relative `//host` URLs, which are not an absolute local path.
+    (value) => /^https?:\/\/[^\s]+$/i.test(value) || /^\/(?!\/)[A-Za-z0-9._\-/]+$/.test(value),
+    { message: 'URL media harus http(s) absolut atau path absolut' }
+  );
+
 export const productSchema = z.object({
   title: z.string().min(3),
   slug: z.string().min(3),
@@ -22,7 +38,11 @@ export const productSchema = z.object({
   sku: z.string().optional(),
   stock: z.number().int().nonnegative(),
   status: z.enum(['draft', 'published', 'archived']).default('draft'),
-  images: z.array(z.string()).optional(),
+  // A gallery asset is either an absolute http(s) URL (bucket or CDN origin) or the API proxy
+  // path returned by POST /admin/uploads. Anything else, including `javascript:`, is rejected
+  // before it can reach an `<img src>` or `<video src>`.
+  images: z.array(mediaUrlSchema).max(10).optional(),
+  videoUrl: mediaUrlSchema.nullable().optional(),
 });
 
 export const orderSchema = z.object({

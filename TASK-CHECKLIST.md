@@ -21,7 +21,7 @@ Rekap: lihat bagian **Rekap Progress** di akhir dokumen.
 - [x] Setup ESLint, Prettier, dan pre-commit hook - Prettier lulus; **gate lint sejak 2026-11-20 berfungsi**: `npm run lint` = `eslint "src/**/*.ts"` exit 0 dengan 29 warning dan 0 error. Akar masalahnya `typescript-eslint@8` menolak TypeScript 7.0.2, jadi dipasang side-by-side: `typescript` dialias ke `@typescript/typescript6` (API TS 6 untuk parser) sementara `@typescript/native` tetap 7.0.2 untuk `npx tsc`. Config `eslint.config.js` memakai `tseslint.config(...)`, `no-undef` dimatikan untuk TS, `no-explicit-any` dimatikan, unused vars jadi warning, dan `dist`/`node_modules`/`drizzle`/`.engram`/`loadtest`/`scripts` di-ignore. Tiga error pertama sudah dibereskan (`tokenService.ts` dua `catch {}` diberi komentar, `inventoryFlow.test.ts` `let` jadi `const`). Pre-commit hook masih belum dipasang (tidak ada `.husky` / `.git/hooks` aktif), jadi bagian itu tetap terbuka. Catatan format: file repo ber-CRLF sehingga `prettier --check` polos selalu gagal; verifikasi format harus `--end-of-line auto`
 - [x] Setup Vitest + struktur `tests/` (unit, integration, e2e, contract, performance) — runner memakai `node:test` (bukan Vitest); hanya unit test di `src/tests/` (12 file, 76 test) + 1 smoke script; folder integration/e2e/contract/performance belum
 - [x] Setup CI (lint, test, build) — .github/workflows/ci.yml sudah dibuat dan aktif
-- [x] Buat Dockerfile dan docker-compose.yml (api, postgres, redis, minio) — Selesai, lengkap dengan minio dan port terverifikasi aman
+- [x] Buat Dockerfile dan docker-compose.yml (api, postgres, redis, storage) - Selesai; service storage memakai S3-compatible `adobe/s3mock:5.2.3` dengan volume dan healthcheck, `docker compose config` exit 0, dan `docker build -f brand-store-app/Dockerfile -t tembus-brandstore-api:cat004 .` sukses 2026-12-19
 - [x] Buat `.env.example` lengkap (termasuk blok BRAND / STORE DEFAULTS)
 - [x] Config loader dengan validasi Zod
 - [x] Pisahkan instruksi agen: global generik plus `AGENTS.md` repo berisi konteks TEMBUS dan path graphify (AGENT-CFG) — aturan graphify di `~/.config/opencode/AGENTS.md` dibuat generik, path khusus dipindah ke `AGENTS.md` repo; bukti di `VERIFY-LOG.md` dan note vault `AGENT-CFG - Agent Instructions Split (2026-11-12)`
@@ -54,8 +54,8 @@ Rekap: lihat bagian **Rekap Progress** di akhir dokumen.
 - [x] Route group `/api/v1/admin/*` khusus admin (403 untuk customer)
 - [x] Setup Redis (cache, session, queue) dan BullMQ — Redis dan BullMQ worker siap
 - [x] Setup event bus (OrderCreated, PaymentPaid, Shipped, Delivered, dst.)
-- [x] Setup file storage S3/MinIO + upload helper
-- [x] Endpoint `/health` (database, redis, storage)
+- [x] Setup file storage S3/MinIO + upload helper: `src/services/storage/storageService.ts` (klien `@aws-sdk/client-s3`, validasi MIME/ukuran/jumlah, key guard, `ensureBucket` otomatis) dan `src/routes/uploads.ts` (upload admin, hapus, proxy publik Range/ETag). Bukti live 2026-12-19 di `VERIFY-LOG.md` blok CAT-004.
+- [x] Endpoint `/health` (database, redis, storage): `storage` dicek lewat `isStorageHealthy()` (HeadBucket); live 2026-12-19 `database: up`, `redis: up`, `storage: up`.
 
 ---
 
@@ -76,7 +76,7 @@ Rekap: lihat bagian **Rekap Progress** di akhir dokumen.
 - [x] Category tree sampai 5 level (CAT-003) — kolom `parent_id` ada, endpoint tree belum
 - [x] Admin CRUD produk + soft delete (CAT-001)
 - [x] Varian produk dan SKU (CAT-002) — kolom `sku` ada di `products`; tabel varian & logikanya BELUM
-- [x] Upload gambar produk, maks 10 + 1 video (CAT-004) — baru kolom jsonb `images`, belum ada upload/storage
+- [x] Upload gambar produk, maks 10 + 1 video (CAT-004) - endpoint selesai dan terverifikasi live 2026-12-19: `POST /api/v1/admin/uploads` (multipart admin only, maks 10 gambar 5 MB dan 1 video 50 MB, MIME jpeg/png/webp/gif/avif/mp4/webm/quicktime, SVG ditolak), `DELETE /api/v1/admin/uploads?key=...`, proxy publik `GET /api/v1/uploads/<key>` (ETag, 304, Range 206, Cache-Control immutable, nosniff), kolom `products.video_url` lewat migrasi `0021_product_video.sql`, dan `mediaUrlSchema` menolak URL non-http(s) serta protocol-relative. Bukti lengkap di `brand-store-app/VERIFY-LOG.md` blok 2026-12-19 CAT-004.
 - [x] Sanitasi HTML deskripsi (CAT-005)
 - [x] Atribut/spesifikasi dinamis (CAT-006) — kolom jsonb `attributes` ada; validasi/CRUD atribut BELUM
 - [x] Public list produk: filter, sort, pagination (CAT-008, CAT-009)
@@ -322,7 +322,7 @@ Dihitung dari 194 item checkbox di dokumen ini (recount 2026-11-22; console admi
 | `[~]` PARTIAL | 8 | sebagian sub-item sudah ada |
 | `[ ]` BELUM | 17 | belum dikerjakan |
 
-Progres nyata: Phase 0, Phase 1, Phase 2, dan Fase 2.5 selesai penuh. Phase 3 sudah menutup dua sub-baris realtime terakhir (indikator mengetik dan status online agen) di samping baris penuh sebelumnya (flash sale, loyalty, referral, wallet, optimasi API mobile, banner analytics dan targeting, live chat, abandoned cart recovery, 2FA TOTP admin), dengan tiga baris partial (analytics keuangan, moderasi manual, load test). Phase 4 sudah menutup tujuh baris: multi-warehouse inventory (INV-007, INV-008), aggregator logistik multi-provider (AGG-001..004), granular admin permission scopes (AUT-013), pricing engine lanjutan (PRC-002..004), ongkir gratis cross-subsidy per cabang (PRC-005), A/B testing banner (CMS-005), dan rekomendasi produk. Section Keamanan & Operasional menutup lima baris (PII masking, IP allowlist admin, four golden signals plus alert threshold, OpenTelemetry tracing, ganti password admin default) dan menyisakan tiga baris partial (enkripsi AES-256 plus TLS 1.3, backup terjadwal, compliance legal). Section Console Admin menutup satu baris baru di luar PRD, yaitu UI tahap 1 untuk admin pusat dan admin cabang, dan baris itu sudah diuji klik-tembus ke backend hidup pada 2026-11-22 (login dua peran, siklus rencana, order ledger, monitoring cabang dan pusat). Sisa pekerjaan terbesar ada di Phase 4 (adapter pembayaran dan BNPL, marketing automation, scheduled report) dan itu semuanya menunggu kredensial atau spesifikasi eksternal. Baris partial dan kosong sudah memuat aksi manusia yang diperlukan supaya bisa dikerjakan tanpa menebak.
+Progres nyata: Phase 0, Phase 1, Phase 2, dan Fase 2.5 selesai penuh. Phase 3 sudah menutup dua sub-baris realtime terakhir (indikator mengetik dan status online agen) di samping baris penuh sebelumnya (flash sale, loyalty, referral, wallet, optimasi API mobile, banner analytics dan targeting, live chat, abandoned cart recovery, 2FA TOTP admin), dengan tiga baris partial (analytics keuangan, moderasi manual, load test). Phase 4 sudah menutup tujuh baris: multi-warehouse inventory (INV-007, INV-008), aggregator logistik multi-provider (AGG-001..004), granular admin permission scopes (AUT-013), pricing engine lanjutan (PRC-002..004), ongkir gratis cross-subsidy per cabang (PRC-005), A/B testing banner (CMS-005), dan rekomendasi produk. Section Keamanan & Operasional menutup lima baris (PII masking, IP allowlist admin, four golden signals plus alert threshold, OpenTelemetry tracing, ganti password admin default) dan menyisakan tiga baris partial (enkripsi AES-256 plus TLS 1.3, backup terjadwal, compliance legal). Section Console Admin menutup satu baris baru di luar PRD, yaitu UI tahap 1 untuk admin pusat dan admin cabang, dan baris itu sudah diuji klik-tembus ke backend hidup pada 2026-11-22 (login dua peran, siklus rencana, order ledger, monitoring cabang dan pusat). Sisa pekerjaan terbesar ada di Phase 4 (adapter pembayaran dan BNPL, marketing automation, scheduled report) dan itu semuanya menunggu kredensial atau spesifikasi eksternal. Baris partial dan kosong sudah memuat aksi manusia yang diperlukan supaya bisa dikerjakan tanpa menebak. Pada 2026-12-19, CAT-004 (upload gambar maks 10 dan 1 video plus object storage) ditutup dengan verifikasi live upload, proxy Range, guard key, serta migrasi 23/23; jumlah checkbox tidak berubah karena barisnya sudah `[x]` sejak awal.
 
 ### Bukti perintah terakhir
 
@@ -348,10 +348,17 @@ $ cd brand-store-app && npx tsx --test src/tests/shippingSubsidy.test.ts
 # fail 0
 [subsidy test exit: 0]
 
+$ cd brand-store-app && node --import tsx/esm --test src/tests/storage.test.ts src/tests/config.test.ts
+# tests 26
+# suites 7
+# pass 26
+# fail 0
+[storage+config test exit: 0]
+
 $ cd brand-store-app && npm test
-# tests 916
-# suites 71
-# pass 916
+# tests 936
+# suites 77
+# pass 936
 # fail 0
 # cancelled 0
 # skipped 0
@@ -364,9 +371,9 @@ repo masih gagal di 133 file yang sudah tidak rapi sejak sebelum hari ini. Karen
 format per item hanya dijalankan pada file yang benar-benar disentuh item tersebut, bukan seluruh
 repo. Merapikan 133 file sekaligus akan mengaburkan diff setiap item.
 
-Baseline sebelum 2026-11-19 adalah 777 test. Kenaikan 76 test berasal dari `pricingEngine.test.ts` (13), `bannerExperiment.test.ts` (16), `recommendations.test.ts` (12), `piiMasking.test.ts` (9), `adminIpAllowlist.test.ts` (8), `metrics.test.ts` (11), dan `adminPasswordPolicy.test.ts` (7). Tambahan 2026-11-20 adalah 8 test `tracing.test.ts` (853 menjadi 861). Tambahan 2026-11-21 adalah 23 test dari keamanan web: `csrf.test.ts` 8 test dan `sanitization.test.ts` 18 test menggantikan 3 test lama yang hanya memeriksa versi stub (861 menjadi 884). Tambahan 2026-11-22 adalah 32 test `shippingSubsidy.test.ts` untuk PRC-005 (884 menjadi 916). Tambahan 2026-11-22 (console) adalah 2 test CSRF di `admin-console/tests/http.test.ts`, total console menjadi 38 test.
+Baseline sebelum 2026-11-19 adalah 777 test. Kenaikan 76 test berasal dari `pricingEngine.test.ts` (13), `bannerExperiment.test.ts` (16), `recommendations.test.ts` (12), `piiMasking.test.ts` (9), `adminIpAllowlist.test.ts` (8), `metrics.test.ts` (11), dan `adminPasswordPolicy.test.ts` (7). Tambahan 2026-11-20 adalah 8 test `tracing.test.ts` (853 menjadi 861). Tambahan 2026-11-21 adalah 23 test dari keamanan web: `csrf.test.ts` 8 test dan `sanitization.test.ts` 18 test menggantikan 3 test lama yang hanya memeriksa versi stub (861 menjadi 884). Tambahan 2026-11-22 adalah 32 test `shippingSubsidy.test.ts` untuk PRC-005 (884 menjadi 916). Tambahan 2026-11-22 (console) adalah 2 test CSRF di `admin-console/tests/http.test.ts`, total console menjadi 38 test. Tambahan 2026-12-19 adalah 20 test `src/tests/storage.test.ts` untuk CAT-004 (916 menjadi 936), plus assertion batas storage di `config.test.ts`.
 
-Smoke test HTTP nyata (29/29) dan verifikasi migrasi + seed tercatat lengkap di `AUDIT-REPORT.md` §3. Smoke test belum dijalankan ulang setelah Docker aktif. Yang sudah dijalankan ulang pada 2026-11-22 adalah verifikasi live console admin: backend uji di port 3000 dengan Postgres 55432 dan Redis 56379, login dua peran, siklus rencana ongkir, order ledger, dan monitoring cabang plus pusat. Bukti lengkap ada di `brand-store-app/VERIFY-LOG.md` blok "2026-11-22 - Verifikasi Live Console Admin dan Perbaikan CSRF".
+Smoke test HTTP nyata (29/29) dan verifikasi migrasi + seed tercatat lengkap di `AUDIT-REPORT.md` §3. Smoke test belum dijalankan ulang setelah Docker aktif. Yang sudah dijalankan ulang pada 2026-11-22 adalah verifikasi live console admin: backend uji di port 3000 dengan Postgres 55432 dan Redis 56379, login dua peran, siklus rencana ongkir, order ledger, dan monitoring cabang plus pusat. Bukti lengkap ada di `brand-store-app/VERIFY-LOG.md` blok "2026-11-22 - Verifikasi Live Console Admin dan Perbaikan CSRF". Verifikasi live CAT-004 pada 2026-12-19 (migrasi 23/23 di `brand_store_cat004`, `/health` storage up, upload 10 gambar + 1 video, proxy GET/Range/304, guard upload dan key, update `videoUrl`, suite 936 test, `docker compose config`, dan `docker build`) tercatat di blok "2026-12-19 - Upload Media Produk dan Object Storage (CAT-004)".
 
 ### Kebutuhan input dari manusia (agar tidak lupa)
 
@@ -402,10 +409,10 @@ Butuh password atau URL `DATABASE_URL` yang benar untuk PostgreSQL lokal. Semua 
 
 ### Blocker lingkungan
 
-1. Kredensial `postgres` lokal belum diketahui (`password authentication failed`), jadi verifikasi DB memakai cluster sementara port 55432.
-2. Bun tidak terpasang, runtime memakai Node.
-3. Docker tidak terpasang, `Dockerfile`/`docker-compose.yml` belum bisa diuji.
-4. MinIO tidak berjalan, `checks.storage` selalu `down`.
+1. Kredensial `postgres` lokal di port 5432 tidak dipakai verifikasi; semua bukti DB memakai cluster sementara port 55432 (`brand_store_cat004`).
+2. Bun v1.4.4 tersedia; produksi tetap Node, API uji dijalankan dengan `bun src/index.ts`.
+3. Docker terpasang; `docker compose config` exit 0 dan `docker build -f brand-store-app/Dockerfile -t tembus-brandstore-api:cat004 .` sukses 2026-12-19.
+4. Storage dev memakai `adobe/s3mock:5.2.3` di compose dan `/health` melaporkan `storage: up`; image `minio/minio` publik 404 dan `quay.io/minio/minio` 401, jadi backend memakai S3 API yang kompatibel.
 
 
 

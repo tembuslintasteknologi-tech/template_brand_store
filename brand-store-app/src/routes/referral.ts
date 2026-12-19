@@ -113,8 +113,10 @@ referralRoutes.post('/claim', authMiddleware, async (c) => {
 
 /** Admin referral endpoints: listing, verification, cancellation, program config. */
 export const referralAdminRoutes = new Hono();
-referralAdminRoutes.use('*', featureGate('referral'));
-referralAdminRoutes.use('*', authMiddleware, adminOnlyMiddleware);
+// Scoped to this sub-app's paths: mounted under the shared /admin prefix, '*' would gate siblings.
+for (const path of ['/referrals', '/referrals/*']) {
+  referralAdminRoutes.use(path, featureGate('referral'), authMiddleware, adminOnlyMiddleware);
+}
 
 // GET /api/v1/admin/referrals?status=pending&limit=50
 referralAdminRoutes.get('/referrals', async (c) => {

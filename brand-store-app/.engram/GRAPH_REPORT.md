@@ -1,25 +1,25 @@
-# Graph Report - .  (2026-11-22)
+# Graph Report - .  (2026-12-19)
 
 ## Corpus Check
-- 255 files · ~203,597 words
+- 257 files · ~206,336 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 2090 nodes · 5059 edges · 84 communities detected
+- 2108 nodes · 5085 edges · 86 communities detected
 - Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS
 - Token cost: 0 input · 0 output
-- Edge kinds: contains: 1664 · imports: 1454 · calls: 747 · imports_from: 560 · MODIFIES: 238 · ON_BRANCH: 121 · method: 102 · references: 86 · PARENT_OF: 59 · inherits: 15 · implements: 5 · cites: 4 · re_exports: 4
+- Edge kinds: contains: 1679 · imports: 1454 · calls: 753 · imports_from: 560 · MODIFIES: 238 · ON_BRANCH: 122 · method: 102 · references: 89 · PARENT_OF: 60 · inherits: 15 · implements: 5 · cites: 4 · re_exports: 4
 
 
 ## Input Scope
 - Requested: auto
 - Resolved: committed (source: default-auto)
-- Included files: 255 · Candidates: 699
-- Excluded: 2 untracked · 23725 ignored · 5 sensitive · 0 missing committed
+- Included files: 257 · Candidates: 702
+- Excluded: 5 untracked · 27131 ignored · 5 sensitive · 0 missing committed
 - Recommendation: Use --scope all or graphify.yaml inputs.corpus for a knowledge-base folder.
 
 ## Graph Freshness
-- Built from Git commit: `ad9429f`
+- Built from Git commit: `1e5580b`
 - Compare this hash to `git rev-parse HEAD` before trusting freshness-sensitive graph output.
 ## God Nodes (most connected - your core abstractions)
 1. `db` - 55 edges
@@ -36,12 +36,12 @@
 ## Surprising Connections (you probably didn't know these)
 - `createConversation()` --calls--> `resolveBranchForChat()`  [EXTRACTED]
   src/services/chat/chatService.ts → src/services/chat/chatService.ts  _Bridges community 45 → community 26_
-- `d4f150d chore: restore recovered application files` --ON_BRANCH--> `restore-recovered-files`  [EXTRACTED]
-  git → git  _Bridges community 14 → community 9_
 - `notify()` --calls--> `NotificationError`  [EXTRACTED]
-  src/services/notifications/notificationService.ts → src/services/notifications/notificationService.ts  _Bridges community 69 → community 32_
+  src/services/notifications/notificationService.ts → src/services/notifications/notificationService.ts  _Bridges community 70 → community 32_
 - `addFlashSaleItem()` --calls--> `assertItemNotDuplicated()`  [EXTRACTED]
   src/services/promo/flashSaleRepository.ts → src/services/promo/flashSaleRepository.ts  _Bridges community 48 → community 40_
+- `d4f150d chore: restore recovered application files` --ON_BRANCH--> `restore-recovered-files`  [EXTRACTED]
+  git → git  _Bridges community 14 → community 9_
 - `d4f150d chore: restore recovered application files` --ON_BRANCH--> `restore-recovered-files`  [EXTRACTED]
   git → git  _Bridges community 14 → community 44_
 
@@ -85,7 +85,7 @@ Nodes (46): reviewHelpfulVotes, reviewReports, reviews, ALLOWED_ATTRIBUTES, ALLO
 
 ### Community 9 - "Community 9"
 Cohesion: 0.09
-Nodes (51): backup/pre-secret-clean-main, backup/pre-secret-clean-recovery, main, rescue-recovered-15020f0, restore-recovered-files, sanitized-main, 020d2b2 docs(checklist): audit status Phase 3 Advanced, 4 baris partial jadi [~] dan rekap dihitung ulang, 0bc44bb feat(BR-013): dashboard cabang (+43 more)
+Nodes (52): backup/pre-secret-clean-main, backup/pre-secret-clean-recovery, main, rescue-recovered-15020f0, restore-recovered-files, sanitized-main, 020d2b2 docs(checklist): audit status Phase 3 Advanced, 4 baris partial jadi [~] dan rekap dihitung ulang, 0bc44bb feat(BR-013): dashboard cabang (+44 more)
 
 ### Community 10 - "Community 10"
 Cohesion: 0.09
@@ -180,16 +180,16 @@ Cohesion: 0.13
 Nodes (19): notificationPreferences, notificationTemplates, ChannelDecision, DEFAULT_PREFERENCES, DEFAULT_TEMPLATES, ensureDefaultTemplates(), listNotifications(), listPreferences() (+11 more)
 
 ### Community 33 - "Community 33"
+Cohesion: 0.18
+Nodes (18): db, categories, OrderItemDraft, base64UrlDecode(), base64UrlEncode(), buildCursorPage(), clampPageSize(), CursorPage (+10 more)
+
+### Community 34 - "Community 34"
 Cohesion: 0.14
 Nodes (19): buildFinanceCsv(), computeFinancialSummary(), computeMargin(), EXCLUDED_STATUSES, FinanceError, FinanceOrderRow, FinanceRefundRow, FinancialSummary (+11 more)
 
-### Community 34 - "Community 34"
+### Community 35 - "Community 35"
 Cohesion: 0.16
 Nodes (17): isValidPhone(), maskPhone(), normalizePhoneNumber(), phoneSchema, readSmsConfig(), renderOtpMessage(), selectSmsProvider(), sendOtpSms() (+9 more)
-
-### Community 35 - "Community 35"
-Cohesion: 0.19
-Nodes (17): db, categories, OrderItemDraft, base64UrlDecode(), base64UrlEncode(), buildCursorPage(), clampPageSize(), CursorPage (+9 more)
 
 ### Community 36 - "Community 36"
 Cohesion: 0.12
@@ -268,146 +268,154 @@ Cohesion: 0.24
 Nodes (9): AdminPermissionState, getAdminPermissionState(), isPersistedUserId(), loadPermissionOverrides(), ReplaceOverridesInput, replaceUserOverrides(), AdminPermission, PermissionOverride (+1 more)
 
 ### Community 55 - "Community 55"
+Cohesion: 0.29
+Nodes (10): CliArgs, ledgerExists(), loadMigrations(), main(), MigrationFile, MIGRATIONS_DIR, parseArgs(), printHelp() (+2 more)
+
+### Community 56 - "Community 56"
 Cohesion: 0.27
 Nodes (1): LogisticAggregator
 
-### Community 56 - "Community 56"
+### Community 57 - "Community 57"
 Cohesion: 0.24
 Nodes (9): app, readOrder(), readShipment(), rowsOf(), RUN_ID, seedOrder(), server, stub (+1 more)
 
-### Community 57 - "Community 57"
+### Community 58 - "Community 58"
 Cohesion: 0.31
 Nodes (9): canTransition(), isOrderStatus(), isTerminal(), nextStatuses(), ORDER_TRANSITIONS, OrderStatus, TERMINAL_STATUSES, TransitionResult (+1 more)
 
-### Community 58 - "Community 58"
+### Community 59 - "Community 59"
 Cohesion: 0.20
 Nodes (7): assembleBranches(), BranchAvailabilityRow, listProductBranchAvailability(), ProductNotFoundError, BANDUNG, CUSTOMER, SURABAYA
 
-### Community 59 - "Community 59"
+### Community 60 - "Community 60"
 Cohesion: 0.36
 Nodes (7): orders, ensureTemplate(), notifyOrderByNumber(), notifyOrderEvent(), ORDER_EVENT_TEMPLATES, OrderNotificationContext, templateForOrderEvent()
 
-### Community 60 - "Community 60"
+### Community 61 - "Community 61"
 Cohesion: 0.46
 Nodes (7): categories, customer_group_members, customer_groups, pricing_rules, product_variants, products, users
 
-### Community 61 - "Community 61"
+### Community 62 - "Community 62"
 Cohesion: 0.32
 Nodes (5): app, readOrder(), rowsOf(), seedOrder(), server
 
-### Community 62 - "Community 62"
+### Community 63 - "Community 63"
 Cohesion: 0.33
 Nodes (5): AdminAlert, AlertOptions, buildAdminAlerts(), classifyStock(), products
 
-### Community 63 - "Community 63"
+### Community 64 - "Community 64"
 Cohesion: 0.43
 Nodes (5): branchIdOf(), BranchScopeDecision, BranchScopeDenialCode, resolveBranchAccess(), ScopeUser
 
-### Community 64 - "Community 64"
+### Community 65 - "Community 65"
 Cohesion: 0.57
 Nodes (6): admin_totp, chat_conversations, chat_messages, products, store_locations, users
 
-### Community 65 - "Community 65"
+### Community 66 - "Community 66"
 Cohesion: 0.62
 Nodes (6): orders, products, shipping_subsidy_events, shipping_subsidy_plans, store_locations, users
 
-### Community 66 - "Community 66"
+### Community 67 - "Community 67"
 Cohesion: 0.29
 Nodes (2): EventEmitter, RealtimeHub
 
-### Community 67 - "Community 67"
+### Community 68 - "Community 68"
 Cohesion: 0.53
 Nodes (5): buildChartSeries(), ChartSeries, DailyPoint, fillDailySeries(), isoDay()
 
-### Community 68 - "Community 68"
+### Community 69 - "Community 69"
 Cohesion: 0.40
 Nodes (2): socialAuthSchema, SocialAuthService
 
-### Community 69 - "Community 69"
+### Community 70 - "Community 70"
 Cohesion: 0.53
 Nodes (5): buildDeepLink(), decideChannels(), getPreference(), notify(), renderTemplate()
 
-### Community 70 - "Community 70"
+### Community 71 - "Community 71"
 Cohesion: 0.33
 Nodes (3): results, stamp, today
 
-### Community 71 - "Community 71"
+### Community 72 - "Community 72"
 Cohesion: 0.53
 Nodes (4): formatOrderNumber(), orderNumberPrefix(), parseOrderNumber(), date
 
-### Community 72 - "Community 72"
+### Community 73 - "Community 73"
 Cohesion: 0.50
 Nodes (1): TypingThrottle
 
-### Community 73 - "Community 73"
+### Community 74 - "Community 74"
 Cohesion: 0.80
 Nodes (4): inventory_logs, product_variants, products, users
 
-### Community 74 - "Community 74"
+### Community 75 - "Community 75"
 Cohesion: 0.60
 Nodes (4): notification_preferences, notification_templates, notifications, users
 
-### Community 75 - "Community 75"
+### Community 76 - "Community 76"
 Cohesion: 0.70
 Nodes (4): product_variants, stock_transfers, store_locations, users
 
-### Community 76 - "Community 76"
+### Community 77 - "Community 77"
 Cohesion: 0.70
 Nodes (4): flash_sale_items, flash_sale_purchases, orders, users
 
-### Community 77 - "Community 77"
+### Community 78 - "Community 78"
 Cohesion: 0.70
 Nodes (4): orders, referral_codes, referrals, users
 
-### Community 78 - "Community 78"
+### Community 79 - "Community 79"
+Cohesion: 0.70
+Nodes (4): review_helpful_votes, reviews, user_devices, users
+
+### Community 80 - "Community 80"
 Cohesion: 0.40
 Nodes (3): bannerListDuration, failures, productListDuration
 
-### Community 79 - "Community 79"
+### Community 81 - "Community 81"
 Cohesion: 0.83
 Nodes (3): branch_inventory, product_variants, store_locations
 
-### Community 80 - "Community 80"
+### Community 82 - "Community 82"
 Cohesion: 1.00
 Nodes (3): loyalty_accounts, loyalty_transactions, users
 
-### Community 81 - "Community 81"
+### Community 83 - "Community 83"
 Cohesion: 0.83
 Nodes (3): banner_events, banners, users
 
-### Community 82 - "Community 82"
+### Community 84 - "Community 84"
 Cohesion: 1.00
 Nodes (3): banner_experiments, banner_variants, banners
 
-### Community 83 - "Community 83"
+### Community 85 - "Community 85"
 Cohesion: 1.00
 Nodes (2): admin_permission_grants, users
 
 ## Knowledge Gaps
-- **419 isolated node(s):** `categories`, `promos`, `settings`, `store_locations`, `users` (+414 more)
+- **423 isolated node(s):** `categories`, `promos`, `settings`, `store_locations`, `users` (+418 more)
   These have ≤1 connection - possible missing edges or undocumented components.
-- **Thin community `Community 55`** (1 nodes): `LogisticAggregator`
+- **Thin community `Community 56`** (1 nodes): `LogisticAggregator`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 66`** (2 nodes): `EventEmitter`, `RealtimeHub`
+- **Thin community `Community 67`** (2 nodes): `EventEmitter`, `RealtimeHub`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 68`** (2 nodes): `socialAuthSchema`, `SocialAuthService`
+- **Thin community `Community 69`** (2 nodes): `socialAuthSchema`, `SocialAuthService`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 72`** (1 nodes): `TypingThrottle`
+- **Thin community `Community 73`** (1 nodes): `TypingThrottle`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 83`** (2 nodes): `admin_permission_grants`, `users`
+- **Thin community `Community 85`** (2 nodes): `admin_permission_grants`, `users`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `db` connect `Community 35` to `Community 62`, `Community 43`, `Community 12`, `Community 67`, `Community 54`, `Community 68`, `Community 11`, `Community 13`, `Community 36`, `Community 24`, `Community 20`, `Community 19`, `Community 10`, `Community 23`, `Community 25`, `Community 26`, `Community 2`, `Community 1`, `Community 28`, `Community 16`, `Community 33`, `Community 52`, `Community 3`, `Community 32`, `Community 59`, `Community 42`, `Community 6`, `Community 40`, `Community 15`, `Community 7`, `Community 14`, `Community 8`, `Community 51`, `Community 0`, `Community 5`, `Community 29`, `Community 34`?**
-  _High betweenness centrality (0.076) - this node is a cross-community bridge._
+- **Why does `db` connect `Community 33` to `Community 63`, `Community 43`, `Community 12`, `Community 68`, `Community 54`, `Community 69`, `Community 11`, `Community 13`, `Community 36`, `Community 24`, `Community 20`, `Community 19`, `Community 10`, `Community 23`, `Community 25`, `Community 26`, `Community 2`, `Community 1`, `Community 28`, `Community 16`, `Community 34`, `Community 52`, `Community 3`, `Community 32`, `Community 60`, `Community 42`, `Community 6`, `Community 40`, `Community 15`, `Community 7`, `Community 14`, `Community 8`, `Community 51`, `Community 0`, `Community 5`, `Community 29`, `Community 35`?**
+  _High betweenness centrality (0.075) - this node is a cross-community bridge._
 - **Why does `TembusOnDemandProvider` connect `Community 46` to `Community 14`, `Community 22`?**
   _High betweenness centrality (0.013) - this node is a cross-community bridge._
 - **Why does `TembusAggregatorProvider` connect `Community 47` to `Community 14`, `Community 22`?**
   _High betweenness centrality (0.012) - this node is a cross-community bridge._
 - **What connects `categories`, `promos`, `settings` to the rest of the system?**
-  _419 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _423 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Community 0` be split into smaller, more focused modules?**
   _Cohesion score 0.05128205128205128 - nodes in this community are weakly interconnected._
 - **Should `Community 1` be split into smaller, more focused modules?**

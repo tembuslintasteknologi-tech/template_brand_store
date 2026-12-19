@@ -50,5 +50,11 @@ describe('unifiedConfig', () => {
     assert.strictEqual(typeof unifiedConfig.midtrans.isProduction, 'boolean');
     assert.ok(unifiedConfig.storage.port > 0);
     assert.ok(unifiedConfig.storage.bucket.length > 0);
+    assert.ok(unifiedConfig.storage.accessKey.length > 0);
+    assert.strictEqual(typeof unifiedConfig.storage.useSsl, 'boolean');
+    assert.ok(unifiedConfig.storage.maxImageBytes > 0);
+    assert.ok(unifiedConfig.storage.maxVideoBytes >= unifiedConfig.storage.maxImageBytes);
+    assert.strictEqual(unifiedConfig.storage.maxImagesPerProduct, 10);
+    assert.strictEqual(unifiedConfig.storage.maxVideosPerProduct, 1);
   });
 });

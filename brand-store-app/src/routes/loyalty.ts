@@ -135,8 +135,10 @@ loyaltyRoutes.post('/redeem', authMiddleware, async (c) => {
 
 /** Admin loyalty endpoints: listing, manual earn, correction, program config. */
 export const loyaltyAdminRoutes = new Hono();
-loyaltyAdminRoutes.use('*', featureGate('loyalty'));
-loyaltyAdminRoutes.use('*', authMiddleware, adminOnlyMiddleware);
+// Scoped to this sub-app's paths: mounted under the shared /admin prefix, '*' would gate siblings.
+for (const path of ['/loyalty', '/loyalty/*']) {
+  loyaltyAdminRoutes.use(path, featureGate('loyalty'), authMiddleware, adminOnlyMiddleware);
+}
 
 // GET /api/v1/admin/loyalty/accounts?tier=gold&limit=50
 loyaltyAdminRoutes.get('/loyalty/accounts', async (c) => {

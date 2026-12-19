@@ -45,6 +45,8 @@ import { realtimeRoutes } from './routes/realtime.js';
 import { pricingAdminRoutes, pricingPublicRoutes } from './routes/pricing.js';
 import { subsidyAdminRoutes, subsidyBranchRoutes } from './routes/subsidy.js';
 import { recommendationPublicRoutes } from './routes/recommendations.js';
+import { uploadAdminRoutes, uploadPublicRoutes } from './routes/uploads.js';
+import { isStorageHealthy } from './services/storage/storageService.js';
 import { pingDatabase } from './db/index.js';
 import { redisPing } from './config/redis.js';
 
@@ -79,7 +81,9 @@ export async function buildHealthReport(): Promise<HealthReport> {
   const [database, redis, storage] = await Promise.all([
     pingDatabase(),
     redisPing(),
-    checkTcp(unifiedConfig.storage.endpoint, unifiedConfig.storage.port),
+    // A bucket HEAD proves credentials, network and bucket existence. A raw TCP connect would
+    // report "up" for a storage container that rejects every signed request.
+    isStorageHealthy(),
   ]);
 
   const checks = {
@@ -221,6 +225,8 @@ api.route('/admin', subsidyAdminRoutes);
   api.route('/', pricingPublicRoutes);
   api.route('/admin', pricingAdminRoutes);
   api.route('/', recommendationPublicRoutes);
+  api.route('/admin', uploadAdminRoutes);
+  api.route('/', uploadPublicRoutes);
 
   app.route('/api/v1', api);
   app.route('/webhooks/logistics', logisticsWebhookRoutes);

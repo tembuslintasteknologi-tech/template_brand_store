@@ -3413,3 +3413,231 @@ eslint exit=0
   database uji (kosong, re-run, checksum drift, baseline, baseline ditolak, `bun run`).
 - Runner belum menangani migrasi yang sengaja butuh di luar transaksi (misalnya
   `CREATE INDEX CONCURRENTLY`). Kalau nanti dibutuhkan, perlu penanda per file.
+
+## 2026-12-19 - Upload Media Produk dan Object Storage (CAT-004)
+
+Menutup baris CAT-004 (`Upload gambar produk, maks 10 + 1 video`) dan baris pendukung
+`Setup file storage S3/MinIO + upload helper` serta `/health` storage.
+
+### 1. File yang berubah
+
+- `brand-store-app/src/services/storage/storageService.ts` (baru): validasi batch upload,
+  batas gambar/video, daftar MIME yang diizinkan, key object dengan guard traversal, klien
+  `@aws-sdk/client-s3`, `ensureBucket` otomatis, `putObject`, `getObject` (Range), `deleteObject`,
+  `isStorageHealthy` (HeadBucket), dan pemetaan error ke HTTP.
+- `brand-store-app/src/routes/uploads.ts` (baru): `POST /api/v1/admin/uploads` (multipart,
+  admin only), `DELETE /api/v1/admin/uploads?key=...` (admin only), dan proxy publik
+  `GET /api/v1/uploads/<key>` dengan ETag, 304, Range 206, Cache-Control immutable, nosniff.
+- `brand-store-app/src/config/unifiedConfig.ts`: blok `storage` membaca `STORAGE_*` dengan
+  fallback `MINIO_*`, lalu default. Batas default: gambar 5 MB, video 50 MB, 10 gambar, 1 video.
+- `brand-store-app/src/app.ts`: mount route upload dan health storage memakai `isStorageHealthy()`.
+- `brand-store-app/src/db/schema.ts`: kolom `products.video_url`.
+- `brand-store-app/drizzle/0021_product_video.sql` (baru): tambah kolom `video_url`.
+- `brand-store-app/drizzle/0022_schema_drift_catalog_wishlists.sql` (baru): penutup drift idempoten
+  untuk tabel katalog/wishlist yang sebelumnya hanya ada di database acuan.
+- `brand-store-app/src/validators/schemas.ts`: `mediaUrlSchema` (http(s) absolut atau path proxy
+  dengan satu leading slash; protocol-relative `//host` ditolak), dipakai `images` (maks 10) dan
+  `videoUrl` nullable.
+- `brand-store-app/src/routes/products.ts`: `PUT /:id` menerima dan membersihkan `videoUrl`.
+- `brand-store-app/src/routes/flashSales.ts`, `loyalty.ts`, `referral.ts`, `wallet.ts`: middleware
+  gate dan auth di-scope ke path sub-app masing-masing, bukan `.use('*')`, supaya route sibling
+  seperti `/admin/uploads` tidak ikut terkena gate `flash_sale`.
+- `docker-compose.yml`: service `storage` (`adobe/s3mock:5.2.3`) dengan volume dan healthcheck;
+  API mendapat env `STORAGE_*` dan `depends_on: storage`.
+- `brand-store-app/.env.example`: blok konfigurasi `STORAGE_*` dan fallback `MINIO_*`.
+- `brand-store-app/package.json` + `package-lock.json`: dependensi `@aws-sdk/client-s3`.
+- `brand-store-app/src/tests/storage.test.ts` (baru, 20 test) dan tambahan assertion di
+  `src/tests/config.test.ts`.
+
+### 2. Migrasi database uji
+
+Database baru `brand_store_cat004` di Postgres port 55432, terpisah dari stack LANCAR.
+
+```powershell
+$env:DATABASE_URL="postgres://postgres:postgres@localhost:55432/brand_store_cat004"
+node --import tsx/esm src/db/migrate.ts --status
+```
+
+```text
+Jumlah file    : 23
+Database       : postgres://***@localhost:55432/brand_store_cat004
+
+Tercatat : 23 file
+Menunggu : 0 file
+  applied  0000_init.sql
+  ...
+  applied  0021_product_video.sql
+  applied  0022_schema_drift_catalog_wishlists.sql
+status_exit=0
+```
+
+### 3. Konfigurasi storage dan health
+
+`/health` memakai `isStorageHealthy()` (HeadBucket), bukan TCP connect.
+
+```powershell
+curl.exe -s -i http://localhost:3100/health
+```
+
+```text
+health=200 {"success":true,"data":{"status":"ok","service":"brand-store-api","version":"2.0.0","uptimeSeconds":33,"checks":{"database":"up","redis":"up","storage":"up"}}}
+```
+
+Bucket `brand-store` terkonfirmasi ada lewat SDK `ListBucketsCommand` ke endpoint storage uji:
+`buckets=brand-store`.
+
+### 4. Upload live
+
+Batch 10 gambar + 1 video dalam satu request multipart:
+
+```text
+POST /api/v1/admin/uploads -> 201
+key gambar: uploads/images/2026/12/...png
+key video : uploads/videos/2026/12/a6be17a9-c592-4ea3-bac6-9cadd8a45279.mp4
+```
+
+Probe ulang setelah container uji di-restart (bucket kosong karena container uji dibuat tanpa
+volume, jadi `ensureBucket` membuat ulang bucket saat upload pertama):
+
+```powershell
+curl.exe -s -H "Authorization: Bearer mock-admin-token" -F "kind=image" -F "files=@img1.png;type=image/png" http://localhost:3100/api/v1/admin/uploads
+```
+
+```text
+HTTP 201
+{"success":true,"data":{"files":[{"key":"uploads/images/2026/12/56b9c7b4-32f1-4d5d-81dc-a862ff1e149d.png","url":"/api/v1/uploads/uploads/images/2026/12/56b9c7b4-32f1-4d5d-81dc-a862ff1e149d.png","contentType":"image/png","size":70,"kind":"image","fileName":"img1.png"}],"images":["/api/v1/uploads/uploads/images/2026/12/56b9c7b4-32f1-4d5d-81dc-a862ff1e149d.png"],"videoUrl":null,"limits":{"maxImageBytes":5242880,"maxVideoBytes":52428800,"maxImages":10,"maxVideos":1}}}
+```
+
+### 5. Proxy publik: GET, Range, ETag, byte identik
+
+```text
+GET /api/v1/uploads/uploads/images/2026/12/56b9c7b4-32f1-4d5d-81dc-a862ff1e149d.png
+http=200 size=70 type=image/png
+X-Content-Type-Options: nosniff
+Cache-Control: public, max-age=31536000, immutable
+Accept-Ranges: bytes
+ETag: "2cd8bde463f5d82aae0f0cec061d6b8f"
+Content-Length: 70
+bytes_equal=True
+
+Range video bytes=0-5
+HTTP/1.1 206 Partial Content
+Content-Range: bytes 0-5/24
+Content-Length: 6
+range_bytes=00-00-00-18-66-74
+
+If-None-Match: <etag> -> 304
+```
+
+### 6. Validasi upload live
+
+```text
+11 gambar                 -> 400 TOO_MANY_IMAGES
+2 video                   -> 400 TOO_MANY_VIDEOS
+text/plain                -> 415 UNSUPPORTED_MEDIA_TYPE
+gambar 5.1 MB             -> 413 FILE_TOO_LARGE
+body JSON non-multipart   -> 415 INVALID_CONTENT_TYPE
+tanpa auth                -> 401 UNAUTHORIZED
+token branch admin        -> 403 FORBIDDEN
+```
+
+Contoh respons MIME dan role terbaru:
+
+```text
+{"success":false,"error":{"code":"UNSUPPORTED_MEDIA_TYPE","message":"Tipe file tidak didukung: text/plain;charset=utf-8"}} http=415
+{"success":false,"error":{"code":"FORBIDDEN","message":"Forbidden: Admin access required"}} http=403
+```
+
+### 7. Hapus objek dan guard key
+
+```text
+DELETE /api/v1/admin/uploads?key=uploads/images/2026/12/56b9c7b4-32f1-4d5d-81dc-a862ff1e149d.png
+-> 200 {"success":true,"data":{"key":"...","deleted":true}}
+GET URL yang sama -> 404 {"success":false,"error":{"code":"NOT_FOUND","message":"File tidak ditemukan"}}
+DELETE tanpa key -> 400 KEY_REQUIRED
+DELETE ?key=products/../secret -> 400 INVALID_KEY
+GET /api/v1/uploads/products/..%2Fsecret -> 400 INVALID_KEY
+```
+
+### 8. Update produk dengan videoUrl
+
+```text
+PUT /api/v1/products/<id> videoUrl valid -> 200
+GET /api/v1/products/kaos-tembus-demo -> 200
+  title=Kaos TEMBUS Demo
+  videoUrl=/api/v1/uploads/uploads/videos/2026/12/a6be17a9-c592-4ea3-bac6-9cadd8a45279.mp4
+  imagesCount=9
+  firstImage=/api/v1/uploads/uploads/images/2026/12/69fd6698-4afb-4b5f-8cb4-27a7a3201860.png
+PUT videoUrl "//evil.example/x.mp4" -> 400
+  {"success":false,"error":{"_errors":[],"videoUrl":{"_errors":["URL media harus http(s) absolut atau path absolut"]}}}
+```
+
+Catatan lingkungan: container storage uji (`tembus-brandstore-storage`) dijalankan lewat
+`docker run` tanpa volume, jadi objek dari batch sebelumnya hilang saat container restart dan URL
+lama di produk demo mengembalikan 404. Compose repo sendiri sudah memberi volume `s3mockdata`.
+
+### 9. Regresi feature gate route admin
+
+Setelah gate sub-route di-scope per path:
+
+```text
+GET /api/v1/admin/referrals -> 200
+GET /api/v1/admin/referrals/program -> 200
+GET /api/v1/admin/flash-sales -> 403 FEATURE_DISABLED (fitur tetap off, bukan bocor)
+GET /api/v1/admin/loyalty -> 403 FEATURE_DISABLED
+GET /api/v1/admin/wallet -> 403 FEATURE_DISABLED
+GET /api/v1/admin/subscriptions -> 404
+/admin/referrals tanpa auth -> 401
+/admin/referrals token branch admin -> 403 FORBIDDEN
+```
+
+### 10. Gate statis dan test
+
+```powershell
+npx tsc --noEmit
+npm run lint
+npx prettier --check --end-of-line auto src/routes/uploads.ts src/services/storage/storageService.ts src/tests/storage.test.ts
+node --import tsx/esm --test src/tests/storage.test.ts src/tests/config.test.ts
+npm test
+```
+
+```text
+tsc_exit=0
+lint_exit=0 (29 warnings, 0 errors)
+All matched files use Prettier code style! (prettier_check_exit=0)
+# tests 26
+# suites 7
+# pass 26
+# fail 0
+test_exit=0
+
+Full suite (env DB 55432 / brand_store_cat004, Redis 56379, storage 59000):
+# tests 936
+# suites 77
+# pass 936
+# fail 0
+# cancelled 0
+# skipped 0
+test_exit=0
+```
+
+### 11. Compose dan Docker build
+
+```text
+docker compose config --quiet -> exit 0
+docker build -f brand-store-app/Dockerfile -t tembus-brandstore-api:cat004 .
+-> sukses, image sha256:f343712ecc3c24a4b36918f64da9d6c505b5eade27ec94a77c9afa149d90cf83
+   size 763897796 byte (~764 MB)
+```
+
+### 12. Batas yang masih terbuka
+
+- UI upload di `admin-console/` belum dibuat. Item CAT-004 di checklist adalah endpoint backend
+  dan storage; console upload adalah pekerjaan lanjutan terpisah.
+- Tier gratis `adobe/s3mock` menyimpan objek di memori bila container dijalankan tanpa volume.
+  Compose repo sudah memasang volume `s3mockdata`; deployment nyata tinggal mengganti endpoint,
+  kredensial, dan bucket ke S3/MinIO.
+- Belum ada virus scan atau transcoding video; validasi hanya MIME dari klien, ukuran, jumlah,
+  dan key guard. File disajikan dengan `nosniff` dan tanpa eksekusi server-side.
+- `drizzle-kit generate` tetap tidak dipakai karena journal tidak lengkap; jalur migrasi resmi
+  tetap runner SQL `src/db/migrate.ts`.

@@ -165,6 +165,10 @@ productRoutes.put('/:id', authMiddleware, adminOnlyMiddleware, async (c) => {
     if (data.stock !== undefined) patch.stock = data.stock;
     if (data.status !== undefined) patch.status = data.status;
     if (data.images !== undefined) patch.images = data.images.map((url) => sanitizePlainText(url));
+    // `null` clears the video; an explicit string replaces it. Both are allowed by the schema.
+    if (data.videoUrl !== undefined) {
+      patch.videoUrl = data.videoUrl === null ? null : sanitizePlainText(data.videoUrl);
+    }
 
     const [updated] = await db.update(products).set(patch).where(eq(products.id, id as any)).returning();
 

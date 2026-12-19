@@ -41,6 +41,9 @@ export const products = pgTable('products', {
   lowStockThreshold: integer('low_stock_threshold').notNull().default(5),
   status: varchar('status', { length: 50 }).notNull().default('draft'), // 'draft', 'published', 'archived'
   images: jsonb('images').default([]),
+  // Single product video (CAT-004). Images stay a jsonb array because the gallery is small and
+  // always read whole; the video is one URL, so a text column is the honest shape.
+  videoUrl: text('video_url'),
   attributes: jsonb('attributes').default({}),
   metaTitle: varchar('meta_title', { length: 200 }),
   metaDescription: text('meta_description'),

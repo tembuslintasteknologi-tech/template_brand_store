@@ -59,7 +59,43 @@ test('navigation follows the role and never lists a pusat page for a branch admi
   const centerNav = buildNavItems(capabilitiesFor({ role: 'admin' }, null)).map(
     (item) => item.label
   );
-  assert.deepEqual(centerNav, ['Dashboard', 'Monitoring pusat']);
+  assert.deepEqual(centerNav, ['Dashboard', 'Analitik cabang', 'Monitoring pusat', 'Akun cabang']);
+});
+
+test('super_admin gets payment gateway and every center surface', () => {
+  const capabilities = capabilitiesFor({ role: 'super_admin' }, null);
+
+  assert.equal(capabilities.isSuperAdmin, true);
+  assert.equal(capabilities.isCenterAdmin, true);
+  assert.equal(capabilities.canManagePaymentGateway, true);
+  assert.equal(capabilities.canViewBranchAccounts, true);
+  assert.equal(capabilities.canViewBranchAnalytics, true);
+
+  const nav = buildNavItems(capabilities).map((item) => item.label);
+  assert.deepEqual(nav, [
+    'Dashboard',
+    'Analitik cabang',
+    'Monitoring pusat',
+    'Akun cabang',
+    'Payment gateway',
+  ]);
+});
+
+test('a pusat admin without super_admin never sees the payment gateway surface', () => {
+  const capabilities = capabilitiesFor({ role: 'admin' }, null);
+  assert.equal(capabilities.isSuperAdmin, false);
+  assert.equal(capabilities.canManagePaymentGateway, false);
+  assert.equal(
+    buildNavItems(capabilities).some((item) => item.to === '/payment-gateway'),
+    false
+  );
+});
+
+test('a branch admin never sees branch accounts or payment gateway', () => {
+  const capabilities = capabilitiesFor({ role: 'branch_admin' }, null);
+  assert.equal(capabilities.canViewBranchAnalytics, false);
+  assert.equal(capabilities.canViewBranchAccounts, false);
+  assert.equal(capabilities.canManagePaymentGateway, false);
 });
 
 test('the subsidy nav entry does not stay active on performance or monitoring', () => {
@@ -82,6 +118,7 @@ test('landing path prefers dashboard, then branch plans, then monitoring', () =>
 });
 
 test('roleLabel speaks the operator language, not the schema language', () => {
+  assert.equal(roleLabel('super_admin'), 'Super admin');
   assert.equal(roleLabel('admin'), 'Admin pusat');
   assert.equal(roleLabel('branch_admin'), 'Admin cabang');
   assert.equal(roleLabel(''), 'Tanpa role');

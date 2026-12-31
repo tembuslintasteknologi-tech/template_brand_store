@@ -129,6 +129,10 @@ export class MidtransProvider implements PaymentProvider {
 
   verifyWebhook(signature: string, payload: any): boolean {
     const key = String(this.serverKey ?? '');
+    if (!key || key === 'SB-Mid-server-key') {
+      // The public sandbox placeholder cannot authenticate a callback.
+      return this.allowUnsignedWebhook && Boolean(signature);
+    }
     const orderId = String(payload?.order_id ?? '');
     const statusCode = String(payload?.status_code ?? '');
     const grossAmount = String(payload?.gross_amount ?? '');

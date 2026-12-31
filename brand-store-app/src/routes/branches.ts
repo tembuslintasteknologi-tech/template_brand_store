@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { authMiddleware, adminOnlyMiddleware, requireBranchScope } from '../middleware/auth.js';
+import { authMiddleware, adminOnlyMiddleware, requireBranchScope, requirePermission } from '../middleware/auth.js';
 import { ConfigError } from '../services/config/settings.js';
 import {
   createStoreLocation,
@@ -32,6 +32,12 @@ import {
   branchDashboardReport,
 } from '../services/branch/branchDashboard.js';
 import { BranchAnalyticsError } from '../services/admin/branchAnalytics.js';
+import { AdminUserError } from '../services/admin/users.js';
+import {
+  createBranchAccount,
+  listBranchAccounts,
+  updateBranchAccount,
+} from '../services/admin/branchAccounts.js';
 
 function actorId(c: any): string {
   return (c.get('user') as { id: string }).id;
@@ -50,6 +56,12 @@ function fail(c: any, err: any) {
   }
   if (err instanceof StockTransferError) {
     return c.json({ success: false, error: { code: err.code, message: err.message } }, err.status as any);
+  }
+  if (err instanceof AdminUserError) {
+    return c.json(
+      { success: false, error: { code: 'BRANCH_ACCOUNT_ERROR', message: err.message } },
+      err.status as any
+    );
   }
   return c.json({ success: false, error: err?.message ?? 'failed' }, 500);
 }
@@ -118,6 +130,44 @@ adminBranchRoutes.post('/branches/:id/location', async (c) => {
   try {
     const body = await c.req.json().catch(() => ({}));
     const row = await setStoreLocationCoordinates(actorId(c), c.req.param('id') as string, body);
+    return c.json({ success: true, data: row });
+  } catch (err: any) {
+    return fail(c, err);
+  }
+});
+
+// GET /api/v1/admin/branch-accounts - list branch_admin accounts
+adminBranchRoutes.get('/branch-accounts', requirePermission('users.manage'), async (c) => {
+  try {
+    const { branchId, status, limit, offset } = c.req.query();
+    const result = await listBranchAccounts({
+      branchId,
+      status,
+      limit: Number(limit ?? 50),
+      offset: Number(offset ?? 0),
+    });
+    return c.json({ success: true, data: result });
+  } catch (err: any) {
+    return fail(c, err);
+  }
+});
+
+// POST /api/v1/admin/branch-accounts - create a branch_admin account
+adminBranchRoutes.post('/branch-accounts', requirePermission('users.manage'), async (c) => {
+  try {
+    const body = await c.req.json().catch(() => ({}));
+    const row = await createBranchAccount(actorId(c), body);
+    return c.json({ success: true, data: row }, 201);
+  } catch (err: any) {
+    return fail(c, err);
+  }
+});
+
+// PATCH /api/v1/admin/branch-accounts/:id - update branch, name, status, or password
+adminBranchRoutes.patch('/branch-accounts/:id', requirePermission('users.manage'), async (c) => {
+  try {
+    const body = await c.req.json().catch(() => ({}));
+    const row = await updateBranchAccount(actorId(c), c.req.param('id') as string, body);
     return c.json({ success: true, data: row });
   } catch (err: any) {
     return fail(c, err);

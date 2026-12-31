@@ -2,6 +2,7 @@
  * Granular admin permission scopes (AUT-013).
  *
  * Role is the ceiling, overrides are the narrowing or widening inside that ceiling:
+ * - `super_admin` starts with every permission and owns payment gateway connectivity.
  * - `admin` starts with every permission and can lose specific scopes.
  * - `branch_admin` starts with the operational subset and can gain scopes the granting
  *   admin holds.
@@ -94,6 +95,7 @@ const BRANCH_ADMIN_DEFAULTS: AdminPermission[] = [
 ];
 
 export const ROLE_PERMISSION_DEFAULTS: Record<string, AdminPermission[]> = {
+  super_admin: [...ADMIN_DEFAULTS],
   admin: ADMIN_DEFAULTS,
   branch_admin: BRANCH_ADMIN_DEFAULTS,
   customer: [],

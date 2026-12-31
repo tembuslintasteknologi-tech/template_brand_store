@@ -21,7 +21,8 @@ export class ManualBankProvider implements PaymentProvider {
   }
 
   verifyWebhook(_signature: string, _payload: any): boolean {
-    return true; // Manual bank transfer uses admin verification API, not automated webhooks
+    // Manual bank transfer is confirmed by an admin, never by a public webhook.
+    return false;
   }
 
   parseWebhookPayload(payload: any): { transactionId: string; orderNumber: string; status: 'success' | 'failed' | 'expired'; amount: number } {

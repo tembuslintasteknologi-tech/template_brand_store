@@ -6,8 +6,11 @@ import { AppShell } from '../components/AppShell';
 import { LoadingBlock } from '../components/ui/States';
 import { useCapabilities } from '../features/permissions/api';
 import { landingPath } from '../lib/permissions';
+import { BranchAccountsPage } from '../pages/BranchAccountsPage';
+import { BranchAnalyticsPage } from '../pages/BranchAnalyticsPage';
 import { DashboardPage } from '../pages/DashboardPage';
 import { LoginPage } from '../pages/LoginPage';
+import { PaymentGatewayPage } from '../pages/PaymentGatewayPage';
 import { NoAccessPage } from '../pages/NoAccessPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { SubsidyMonitoringPage } from '../pages/SubsidyMonitoringPage';
@@ -52,6 +55,30 @@ export function Root() {
             element={
               <RequireCapability allow={(capabilities) => capabilities.canViewDashboard} what="dashboard">
                 <DashboardPage />
+              </RequireCapability>
+            }
+          />
+          <Route
+            path="branch-analytics"
+            element={
+              <RequireCapability allow={(capabilities) => capabilities.canViewBranchAnalytics} what="analitik cabang">
+                <BranchAnalyticsPage />
+              </RequireCapability>
+            }
+          />
+          <Route
+            path="branch-accounts"
+            element={
+              <RequireCapability allow={(capabilities) => capabilities.canViewBranchAccounts} what="akun admin cabang">
+                <BranchAccountsPage />
+              </RequireCapability>
+            }
+          />
+          <Route
+            path="payment-gateway"
+            element={
+              <RequireCapability allow={(capabilities) => capabilities.canManagePaymentGateway} what="payment gateway">
+                <PaymentGatewayPage />
               </RequireCapability>
             }
           />

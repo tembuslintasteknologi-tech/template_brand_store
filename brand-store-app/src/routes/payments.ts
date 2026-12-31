@@ -9,6 +9,7 @@ import { eq } from 'drizzle-orm';
 import { authMiddleware, adminOnlyMiddleware } from '../middleware/auth.js';
 import { unifiedConfig } from '../config/unifiedConfig.js';
 import { notifyOrderEvent } from '../services/notifications/orderNotifications.js';
+import { isPusatRole } from '../services/branch/branchScope.js';
 
 export const paymentRoutes = new Hono();
 
@@ -18,6 +19,7 @@ paymentRoutes.get('/methods', (c) => {
     success: true,
     data: {
       gateways: paymentManager.listProviders(),
+      defaultGateway: paymentManager.getDefaultGateway(),
       methods: [
         { code: 'qris', name: 'QRIS (Instant QR Code)', gateway: 'midtrans' },
         { code: 'va_bca', name: 'BCA Virtual Account', gateway: 'midtrans' },
@@ -34,7 +36,8 @@ paymentRoutes.get('/methods', (c) => {
 paymentRoutes.post('/create', authMiddleware, async (c) => {
   try {
     const body = await c.req.json();
-    const { orderId, gateway = 'midtrans', paymentMethod = 'qris' } = body;
+    const { orderId, paymentMethod = 'qris' } = body;
+    const gateway = body.gateway ?? paymentManager.getDefaultGateway();
 
     if (!orderId) {
       return c.json({ success: false, error: 'orderId is required' }, 400);
@@ -46,8 +49,12 @@ paymentRoutes.post('/create', authMiddleware, async (c) => {
       return c.json({ success: false, error: 'Order not found' }, 404);
     }
 
+    const user = c.get('user') as { id: string; role: string; fullName?: string; email: string; phone?: string };
+    if (!isPusatRole(user.role) && order.customerId !== user.id) {
+      return c.json({ success: false, error: 'Forbidden: not your order' }, 403);
+    }
+
     const provider = paymentManager.getProvider(gateway);
-    const user = c.get('user') as { id: string; fullName?: string; email: string; phone?: string };
 
     const now = new Date();
     const requestedMinutes = Number(body.expiryMinutes);
@@ -124,7 +131,11 @@ paymentRoutes.post('/admin/expire-sweep', authMiddleware, adminOnlyMiddleware, a
 paymentRoutes.post('/webhooks/:provider', async (c) => {
   const providerName = c.req.param('provider');
   try {
-    const signature = c.req.header('x-callback-signature') ?? c.req.header('x-signature') ?? 'mock-valid-signature';
+    const signature =
+      c.req.header('x-callback-signature') ??
+      c.req.header('x-signature') ??
+      c.req.header('x-callback-token') ??
+      '';
     const payload = await c.req.json();
 
     const provider = paymentManager.getProvider(providerName);
@@ -145,6 +156,10 @@ paymentRoutes.post('/webhooks/:provider', async (c) => {
     // Idempotency check: if already success, acknowledge
     if (order.status === 'paid' && status === 'success') {
       return c.json({ success: true, message: 'Already processed (idempotent)' });
+    }
+
+    if (status === 'success' && Math.abs(Number(order.totalAmount) - Number(amount)) > 0.01) {
+      return c.json({ success: false, error: 'Webhook amount does not match order total' }, 400);
     }
 
     let newOrderStatus = order.status;
@@ -197,7 +212,7 @@ paymentRoutes.get('/:orderId/status', authMiddleware, async (c) => {
       return c.json({ success: false, error: 'Order not found' }, 404);
     }
 
-    if (user.role !== 'admin' && order.customerId !== user.id) {
+    if (!isPusatRole(user.role) && order.customerId !== user.id) {
       return c.json({ success: false, error: 'Forbidden: not your order' }, 403);
     }
 

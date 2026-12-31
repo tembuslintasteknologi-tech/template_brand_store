@@ -4,9 +4,11 @@ import crypto from 'node:crypto';
 export class XenditProvider implements PaymentProvider {
   name = 'xendit';
   private apiKey: string;
+  private allowUnsignedWebhook: boolean;
 
-  constructor(apiKey = 'xnd_development_mock_key') {
+  constructor(apiKey = '', allowUnsignedWebhook = false) {
     this.apiKey = apiKey;
+    this.allowUnsignedWebhook = allowUnsignedWebhook;
   }
 
   async createTransaction(req: PaymentRequest): Promise<PaymentResponse> {
@@ -42,9 +44,14 @@ export class XenditProvider implements PaymentProvider {
     };
   }
 
-  verifyWebhook(signature: string, payload: any): boolean {
-    // Xendit uses callback token header or HMAC
-    return signature === 'mock-xendit-token' || signature === this.apiKey;
+  verifyWebhook(signature: string, _payload: any): boolean {
+    // Xendit sends its configured callback token in the header.
+    if (!signature) return false;
+    if (this.allowUnsignedWebhook) return true;
+    if (!this.apiKey) return false;
+    const left = Buffer.from(signature, 'utf8');
+    const right = Buffer.from(this.apiKey, 'utf8');
+    return left.length === right.length && crypto.timingSafeEqual(left, right);
   }
 
   parseWebhookPayload(payload: any): { transactionId: string; orderNumber: string; status: 'success' | 'failed' | 'expired'; amount: number } {

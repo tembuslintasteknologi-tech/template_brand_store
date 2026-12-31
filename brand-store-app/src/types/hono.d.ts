@@ -5,7 +5,7 @@ declare module 'hono' {
     user: {
       id: string;
       email: string;
-      role: 'admin' | 'branch_admin' | 'customer';
+      role: 'super_admin' | 'admin' | 'branch_admin' | 'customer';
       branchId?: string | null;
       branch_id?: string | null;
     };

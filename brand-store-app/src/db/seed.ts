@@ -220,6 +220,28 @@ async function seed() {
     admin ? `[seed] admin created: ${admin.email}` : '[seed] admin already exists, skipped'
   );
 
+  const superEmail = (process.env.SUPER_ADMIN_EMAIL ?? '').trim();
+  const superPassword = (process.env.SUPER_ADMIN_PASSWORD ?? '').trim();
+  if (superEmail && superPassword) {
+    const superHash = await argon2.hash(superPassword, ARGON2_OPTIONS);
+    const [superAdmin] = await db
+      .insert(users)
+      .values({
+        email: superEmail,
+        passwordHash: superHash,
+        fullName: 'Owner',
+        role: 'super_admin',
+        emailVerified: true,
+      })
+      .onConflictDoNothing()
+      .returning({ id: users.id, email: users.email });
+    console.log(
+      superAdmin
+        ? `[seed] super admin created: ${superAdmin.email}`
+        : '[seed] super admin already exists, skipped'
+    );
+  }
+
   for (const setting of defaultSettings()) {
     await db.insert(settings).values(setting).onConflictDoNothing();
   }

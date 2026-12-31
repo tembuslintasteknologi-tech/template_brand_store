@@ -16,6 +16,7 @@ import { unifiedConfig } from './config/unifiedConfig.js';
 import { app } from './app.js';
 import { runRecoveryScan } from './services/cart/cartPersistence.js';
 import { loadAbandonmentPolicy, loadRecoveryBaseUrl } from './routes/cart.js';
+import { applyStoredGatewayConfig } from './services/payment/gatewayConfig.js';
 import {
   initTracing,
   isTracingInitialized,
@@ -25,6 +26,8 @@ import {
 // Provider dibuat sebelum request pertama. Tanpa `OTEL_ENABLED=true` span tetap dibuat untuk
 // korelasi log, tetapi tidak dikirim ke collector.
 initTracing();
+// Konfigurasi gateway dari database (jika ada) menimpa fallback environment.
+void applyStoredGatewayConfig();
 console.log(
   `Tracing siap (service=${process.env.OTEL_SERVICE_NAME ?? 'brand-store-api'}, export=${
     process.env.OTEL_ENABLED === 'true' ? 'otlp' : 'nonaktif'

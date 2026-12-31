@@ -2,6 +2,7 @@
  * Decides whether a user may act on a given branch (BR-002).
  *
  * Role model:
+ *   super_admin  -> owner, pusat, may read and write every branch
  *   admin        -> pusat, may read and write every branch
  *   branch_admin -> exactly one branch, taken from users.branch_id
  *   customer     -> no branch access at all
@@ -12,6 +13,11 @@
 
 export const BRANCH_ADMIN_ROLE = 'branch_admin';
 export const PUSAT_ADMIN_ROLE = 'admin';
+export const SUPER_ADMIN_ROLE = 'super_admin';
+
+export function isPusatRole(role: string | null | undefined): boolean {
+  return role === PUSAT_ADMIN_ROLE || role === SUPER_ADMIN_ROLE;
+}
 
 export interface ScopeUser {
   id?: string;
@@ -53,7 +59,7 @@ export function resolveBranchAccess(
     ? String(requestedBranchId)
     : null;
 
-  if (user.role === PUSAT_ADMIN_ROLE) {
+  if (isPusatRole(user.role)) {
     return { allowed: true, branchId: requested, scope: 'pusat' };
   }
 

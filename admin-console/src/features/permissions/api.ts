@@ -16,7 +16,8 @@ export function useCapabilities(): {
   refetch: () => void;
 } {
   const { session } = useAuth();
-  const isCenterAdmin = session?.user.role === 'admin';
+  const role = session?.user.role;
+  const isCenterAdmin = role === 'admin' || role === 'super_admin';
 
   const query = useQuery({
     queryKey: ['admin', 'permissions'],

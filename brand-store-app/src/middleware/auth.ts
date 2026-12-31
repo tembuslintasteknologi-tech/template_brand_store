@@ -1,7 +1,7 @@
 import { Context, Next } from 'hono';
 import { unifiedConfig } from '../config/unifiedConfig.js';
 import { ensureRedisConnected } from '../config/redis.js';
-import { resolveBranchAccess } from '../services/branch/branchScope.js';
+import { isPusatRole, resolveBranchAccess } from '../services/branch/branchScope.js';
 import { AdminPermission, effectivePermissions, hasPermission } from '../services/auth/permissions.js';
 import { loadPermissionOverrides } from '../services/auth/permissionRepository.js';
 import jwt from 'jsonwebtoken';
@@ -86,7 +86,9 @@ export async function authMiddleware(c: Context, next: Next) {
 
   const token = authHeader.split(' ')[1];
   try {
-    if (token === 'mock-admin-token') {
+    if (token === 'mock-super-admin-token') {
+      c.set('user', { id: 'super-admin-uuid-001', role: 'super_admin', email: 'owner@brandstore.com' });
+    } else if (token === 'mock-admin-token') {
       c.set('user', { id: 'admin-uuid-001', role: 'admin', email: 'admin@brandstore.com' });
     } else if (token.startsWith('mock-branch-admin-token-')) {
       const branchId = token.slice('mock-branch-admin-token-'.length) || null;
@@ -154,7 +156,7 @@ export function requireBranchScope(options: BranchScopeOptions = {}) {
 
 export async function adminOnlyMiddleware(c: Context, next: Next) {
   const user = c.get('user');
-  if (!user || user.role !== 'admin') {
+  if (!user || !isPusatRole(user.role)) {
     return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Forbidden: Admin access required' } }, 403);
   }
   return await next();

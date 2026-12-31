@@ -218,7 +218,8 @@ adminRoutes.post('/users/:id/role', requirePermission('users.manage'), async (c)
   const body = await c.req.json().catch(() => ({}));
   const role = String(body?.role ?? '');
   try {
-    const updated = await setUserRole(actorOf(c).id, c.req.param('id') as string, role as any);
+    const actor = actorOf(c);
+    const updated = await setUserRole(actor, c.req.param('id') as string, role as any);
     return c.json({ success: true, data: updated });
   } catch (err: any) {
     const statusCode = err instanceof AdminUserError ? err.status : 500;
@@ -324,7 +325,7 @@ adminRoutes.put('/users/:id/permissions', requirePermission('permissions.manage'
     const losesManageScope =
       before.effective.includes('permissions.manage') && !nextEffective.includes('permissions.manage');
 
-    if (losesManageScope && before.role === 'admin') {
+    if (losesManageScope && (before.role === 'admin' || before.role === 'super_admin')) {
       const admins = await countAdmins();
       if (admins <= 1) {
         throw new PermissionError(

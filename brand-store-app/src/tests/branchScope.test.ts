@@ -91,3 +91,18 @@ test('branch scope: empty requested branch is treated as no request', () => {
     assert.strictEqual(decision.branchId, 'branch-a');
   }
 });
+
+test('branch scope: super_admin is pusat and may act on any branch', () => {
+  const decision = resolveBranchAccess({ role: 'super_admin' }, 'branch-jogja');
+  assert.strictEqual(decision.allowed, true);
+  if (decision.allowed) {
+    assert.strictEqual(decision.branchId, 'branch-jogja');
+    assert.strictEqual(decision.scope, 'pusat');
+  }
+  const noRequest = resolveBranchAccess({ role: 'super_admin' });
+  assert.strictEqual(noRequest.allowed, true);
+  if (noRequest.allowed) {
+    assert.strictEqual(noRequest.branchId, null);
+    assert.strictEqual(noRequest.scope, 'pusat');
+  }
+});

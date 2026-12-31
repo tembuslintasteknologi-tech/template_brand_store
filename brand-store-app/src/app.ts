@@ -29,6 +29,7 @@ import { promoRoutes } from './routes/promos.js';
 import { checkoutRoutes } from './routes/checkout.js';
 import { shippingRoutes } from './routes/shipping.js';
 import { paymentRoutes } from './routes/payments.js';
+import { paymentGatewayAdminRoutes } from './routes/paymentGateway.js';
 import { logisticsRoutes, logisticsWebhookRoutes } from './routes/logistics.js';
 import { reviewAdminRoutes, reviewPublicRoutes } from './routes/reviews.js';
 import { wishlistRoutes } from './routes/wishlist.js';
@@ -121,6 +122,7 @@ export function createApp() {
         'Content-Type',
         'Authorization',
         'X-CSRF-Token',
+        'X-Branch-Id',
         'x-correlation-id',
         'traceparent',
       ],
@@ -190,6 +192,7 @@ export function createApp() {
   api.route('/checkout', checkoutRoutes);
   api.route('/shipping', shippingRoutes);
   api.route('/payments', paymentRoutes);
+  api.route('/admin/payment-gateway', paymentGatewayAdminRoutes);
   api.route('/logistics', logisticsRoutes);
   api.route('/admin', analyticsRoutes);
   api.route('/admin', adminRoutes);

@@ -214,6 +214,25 @@ test('Xendit provider creates transaction and parses webhook', async () => {
   assert.strictEqual(parsed.orderNumber, 'ORD-2026-003');
 });
 
+test('Manual Bank webhooks are never trusted', () => {
+  const provider = new ManualBankProvider();
+  assert.strictEqual(provider.verifyWebhook('anything', { orderNumber: 'ORD-1' }), false);
+});
+
+test('Xendit webhook requires the configured api key and rejects empty keys', () => {
+  const unconfigured = new XenditProvider();
+  assert.strictEqual(unconfigured.verifyWebhook('xnd_any', {}), false);
+
+  const configured = new XenditProvider('xnd_live_secret');
+  assert.strictEqual(configured.verifyWebhook('xnd_live_secret', {}), true);
+  assert.strictEqual(configured.verifyWebhook('xnd_wrong', {}), false);
+});
+
+test('Midtrans webhook rejects the public sandbox placeholder key', () => {
+  const provider = new MidtransProvider();
+  assert.strictEqual(provider.verifyWebhook('manual-signature', { order_id: 'A' }), false);
+});
+
 test('Manual Bank provider creates instructions', async () => {
   const provider = new ManualBankProvider();
   const tx = await provider.createTransaction({

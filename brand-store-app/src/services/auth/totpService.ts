@@ -308,7 +308,7 @@ export function verifyTotpChallenge(token: string): { userId: string; role: stri
 
 /** Dipakai route login untuk memutuskan apakah langkah kedua diperlukan. */
 export async function requiresSecondFactor(user: { id: string; role: string }): Promise<boolean> {
-  if (user.role !== 'admin' && user.role !== 'branch_admin') return false;
+  if (user.role !== 'super_admin' && user.role !== 'admin' && user.role !== 'branch_admin') return false;
   return isTotpEnabled(user.id);
 }
 

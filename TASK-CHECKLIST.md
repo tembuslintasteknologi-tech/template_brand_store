@@ -312,15 +312,22 @@ Belum ada satu pun item yang bisa dieksekusi karena template belum matang (cart,
 
 ---
 
+## Production Readiness (di luar PRD)
+
+- [x] PROD-001 Peran produksi dan payment gateway: role `super_admin` (owner) memegang konfigurasi payment gateway lewat `GET/PATCH /api/v1/admin/payment-gateway` dan halaman console, secret dienkripsi `secretBox` AES-256-GCM lalu di-redact di response, key `payment.gateways` ditolak endpoint settings generik, gateway diterapkan runtime tanpa restart, seed `SUPER_ADMIN_EMAIL`/`SUPER_ADMIN_PASSWORD`, `admin` pusat mengelola akun `branch_admin` lewat `/api/v1/admin/branch-accounts` dan halaman console, analitik per cabang tersedia dan bisa dipilih per cabang di console, webhook pembayaran diperketat (tanpa signature mock, nominal cocok, `manual_bank` menolak webhook publik, Xendit constant time). Bukti: `npx tsc --noEmit` exit 0, `npm run lint` 0 error/27 warning, `npm test` 948 lulus, console `npm run typecheck`/`lint`/`test` (42 lulus)/`build` exit 0. Rincian di `brand-store-app/VERIFY-LOG.md` blok 2026-12-30 dan `docs/PRODUCTION-READINESS.md`.
+- [ ] PROD-001 Verifikasi live DB dan browser: login `super_admin`, simpan kredensial gateway, buat akun `branch_admin`, buka analitik per cabang dengan Postgres/Redis hidup; webhook gateway nyata di staging. Belum dijalankan karena cluster DB dan kredensial provider tidak dipakai pada sesi ini.
+
+---
+
 ## Rekap Progress
 
-Dihitung dari 194 item checkbox di dokumen ini (recount 2026-11-22; console admin tahap 1 menambah satu baris setelah hitungan 193; baris RTC-006 yang sebelumnya dobel sudah dihapus, angka 154/33 dari recount 2026-11-16, 159/28 dari 2026-11-17, 166/8/18 dari 2026-11-19, dan 192/167/8/17 dari 2026-11-20 sudah usang karena PRC-005 masuk).
+Dihitung dari 196 item checkbox di dokumen ini (recount 2026-12-30; PROD-001 menambah dua baris setelah 194; console admin tahap 1 menambah satu baris setelah hitungan 193; baris RTC-006 yang sebelumnya dobel sudah dihapus, angka 154/33 dari recount 2026-11-16, 159/28 dari 2026-11-17, 166/8/18 dari 2026-11-19, 192/167/8/17 dari 2026-11-20, dan 194/169/8/17 dari 2026-11-22 sudah usang).
 
 | Status | Jumlah | Arti |
 |---|---|---|
-| `[x]` DONE | 169 | kode dipakai + lulus unit test / bukti perintah |
+| `[x]` DONE | 170 | kode dipakai + lulus unit test / bukti perintah |
 | `[~]` PARTIAL | 8 | sebagian sub-item sudah ada |
-| `[ ]` BELUM | 17 | belum dikerjakan |
+| `[ ]` BELUM | 18 | belum dikerjakan |
 
 Progres nyata: Phase 0, Phase 1, Phase 2, dan Fase 2.5 selesai penuh. Phase 3 sudah menutup dua sub-baris realtime terakhir (indikator mengetik dan status online agen) di samping baris penuh sebelumnya (flash sale, loyalty, referral, wallet, optimasi API mobile, banner analytics dan targeting, live chat, abandoned cart recovery, 2FA TOTP admin), dengan tiga baris partial (analytics keuangan, moderasi manual, load test). Phase 4 sudah menutup tujuh baris: multi-warehouse inventory (INV-007, INV-008), aggregator logistik multi-provider (AGG-001..004), granular admin permission scopes (AUT-013), pricing engine lanjutan (PRC-002..004), ongkir gratis cross-subsidy per cabang (PRC-005), A/B testing banner (CMS-005), dan rekomendasi produk. Section Keamanan & Operasional menutup lima baris (PII masking, IP allowlist admin, four golden signals plus alert threshold, OpenTelemetry tracing, ganti password admin default) dan menyisakan tiga baris partial (enkripsi AES-256 plus TLS 1.3, backup terjadwal, compliance legal). Section Console Admin menutup satu baris baru di luar PRD, yaitu UI tahap 1 untuk admin pusat dan admin cabang, dan baris itu sudah diuji klik-tembus ke backend hidup pada 2026-11-22 (login dua peran, siklus rencana, order ledger, monitoring cabang dan pusat). Sisa pekerjaan terbesar ada di Phase 4 (adapter pembayaran dan BNPL, marketing automation, scheduled report) dan itu semuanya menunggu kredensial atau spesifikasi eksternal. Baris partial dan kosong sudah memuat aksi manusia yang diperlukan supaya bisa dikerjakan tanpa menebak. Pada 2026-12-19, CAT-004 (upload gambar maks 10 dan 1 video plus object storage) ditutup dengan verifikasi live upload, proxy Range, guard key, serta migrasi 23/23; jumlah checkbox tidak berubah karena barisnya sudah `[x]` sejak awal.
 
@@ -356,14 +363,21 @@ $ cd brand-store-app && node --import tsx/esm --test src/tests/storage.test.ts s
 [storage+config test exit: 0]
 
 $ cd brand-store-app && npm test
-# tests 936
-# suites 77
-# pass 936
+# tests 948
+# suites 78
+# pass 948
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
 [test exit: 0]
+
+$ cd admin-console && npm run typecheck && npm run lint && npm test && npm run build
+# tests 42
+# pass 42
+# fail 0
+✓ built in 389ms
+[console exit: 0]
 ```
 
 Catatan format (2026-11-21): `npx prettier --check --end-of-line auto "src/**/*.ts"` untuk seluruh
@@ -373,7 +387,7 @@ repo. Merapikan 133 file sekaligus akan mengaburkan diff setiap item.
 
 Baseline sebelum 2026-11-19 adalah 777 test. Kenaikan 76 test berasal dari `pricingEngine.test.ts` (13), `bannerExperiment.test.ts` (16), `recommendations.test.ts` (12), `piiMasking.test.ts` (9), `adminIpAllowlist.test.ts` (8), `metrics.test.ts` (11), dan `adminPasswordPolicy.test.ts` (7). Tambahan 2026-11-20 adalah 8 test `tracing.test.ts` (853 menjadi 861). Tambahan 2026-11-21 adalah 23 test dari keamanan web: `csrf.test.ts` 8 test dan `sanitization.test.ts` 18 test menggantikan 3 test lama yang hanya memeriksa versi stub (861 menjadi 884). Tambahan 2026-11-22 adalah 32 test `shippingSubsidy.test.ts` untuk PRC-005 (884 menjadi 916). Tambahan 2026-11-22 (console) adalah 2 test CSRF di `admin-console/tests/http.test.ts`, total console menjadi 38 test. Tambahan 2026-12-19 adalah 20 test `src/tests/storage.test.ts` untuk CAT-004 (916 menjadi 936), plus assertion batas storage di `config.test.ts`.
 
-Smoke test HTTP nyata (29/29) dan verifikasi migrasi + seed tercatat lengkap di `AUDIT-REPORT.md` §3. Smoke test belum dijalankan ulang setelah Docker aktif. Yang sudah dijalankan ulang pada 2026-11-22 adalah verifikasi live console admin: backend uji di port 3000 dengan Postgres 55432 dan Redis 56379, login dua peran, siklus rencana ongkir, order ledger, dan monitoring cabang plus pusat. Bukti lengkap ada di `brand-store-app/VERIFY-LOG.md` blok "2026-11-22 - Verifikasi Live Console Admin dan Perbaikan CSRF". Verifikasi live CAT-004 pada 2026-12-19 (migrasi 23/23 di `brand_store_cat004`, `/health` storage up, upload 10 gambar + 1 video, proxy GET/Range/304, guard upload dan key, update `videoUrl`, suite 936 test, `docker compose config`, dan `docker build`) tercatat di blok "2026-12-19 - Upload Media Produk dan Object Storage (CAT-004)".
+Smoke test HTTP nyata (29/29) dan verifikasi migrasi + seed tercatat lengkap di `AUDIT-REPORT.md` §3. Smoke test belum dijalankan ulang setelah Docker aktif. Yang sudah dijalankan ulang pada 2026-11-22 adalah verifikasi live console admin: backend uji di port 3000 dengan Postgres 55432 dan Redis 56379, login dua peran, siklus rencana ongkir, order ledger, dan monitoring cabang plus pusat. Bukti lengkap ada di `brand-store-app/VERIFY-LOG.md` blok "2026-11-22 - Verifikasi Live Console Admin dan Perbaikan CSRF". Verifikasi live CAT-004 pada 2026-12-19 (migrasi 23/23 di `brand_store_cat004`, `/health` storage up, upload 10 gambar + 1 video, proxy GET/Range/304, guard upload dan key, update `videoUrl`, suite 936 test, `docker compose config`, dan `docker build`) tercatat di blok "2026-12-19 - Upload Media Produk dan Object Storage (CAT-004)". Verifikasi PROD-001 pada 2026-12-30 (backend 948 test, console 42 test, tsc/lint/build exit 0, batas live DB dan webhook nyata) tercatat di blok "2026-12-30 - Peran Produksi, Payment Gateway, Akun Cabang, Analitik Cabang (PROD-001)".
 
 ### Kebutuhan input dari manusia (agar tidak lupa)
 

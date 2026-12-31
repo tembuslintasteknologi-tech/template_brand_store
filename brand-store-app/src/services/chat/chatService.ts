@@ -492,7 +492,7 @@ export async function closeConversation(conversationId: string, actor: { id: str
     throw new ChatError(`Percakapan tidak ditemukan: ${conversationId}`, 404, 'CONVERSATION_NOT_FOUND');
   }
 
-  const isStaff = actor.role === 'admin' || actor.role === 'branch_admin';
+  const isStaff = actor.role === 'super_admin' || actor.role === 'admin' || actor.role === 'branch_admin';
   if (!isStaff && conversation.userId !== actor.id) {
     throw new ChatError('Percakapan ini bukan milik akun Anda', 403, 'CONVERSATION_FORBIDDEN');
   }

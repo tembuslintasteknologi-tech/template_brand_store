@@ -118,11 +118,13 @@ authRoutes.post('/login', async (c) => {
 
     // Generate mock token based on role
     const token =
-      user.role === 'admin'
-        ? 'mock-admin-token'
-        : user.role === 'branch_admin'
-          ? `mock-branch-admin-token-${user.branchId ?? ''}`
-          : `mock-customer-token-${user.id}`;
+      user.role === 'super_admin'
+        ? 'mock-super-admin-token'
+        : user.role === 'admin'
+          ? 'mock-admin-token'
+          : user.role === 'branch_admin'
+            ? `mock-branch-admin-token-${user.branchId ?? ''}`
+            : `mock-customer-token-${user.id}`;
 
     return c.json({
       success: true,
@@ -233,6 +235,7 @@ function totpFail(c: any, err: any) {
 }
 
 function sessionTokenFor(user: { id: string; role: string; branchId?: string | null }) {
+  if (user.role === 'super_admin') return 'mock-super-admin-token';
   if (user.role === 'admin') return 'mock-admin-token';
   if (user.role === 'branch_admin') return `mock-branch-admin-token-${user.branchId ?? ''}`;
   return `mock-customer-token-${user.id}`;
@@ -243,9 +246,9 @@ function actorOf(c: any): { id: string; email?: string; role?: string } {
 }
 
 function assertStaff(user: { role?: string }) {
-  if (user.role !== 'admin' && user.role !== 'branch_admin') {
+  if (user.role !== 'super_admin' && user.role !== 'admin' && user.role !== 'branch_admin') {
     throw new TotpServiceError(
-      '2FA hanya berlaku untuk akun admin dan admin cabang',
+      '2FA hanya berlaku untuk akun super admin, admin, dan admin cabang',
       403,
       'TOTP_FORBIDDEN'
     );

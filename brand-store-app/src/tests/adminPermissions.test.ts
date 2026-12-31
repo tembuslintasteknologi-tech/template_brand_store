@@ -269,3 +269,18 @@ describe('permission endpoints', () => {
     assert.strictEqual(body.error.code, 'UNKNOWN_PERMISSION');
   });
 });
+
+describe('super_admin permissions', () => {
+  it('starts with every admin permission', () => {
+    assert.deepStrictEqual(defaultsForRole('super_admin'), [...ADMIN_PERMISSIONS]);
+    assert.strictEqual(hasPermission('super_admin', [], 'permissions.manage'), true);
+    assert.strictEqual(hasPermission('super_admin', [], 'finance.view'), true);
+  });
+
+  it('still loses a scope when an explicit revoke is stored', () => {
+    assert.strictEqual(
+      hasPermission('super_admin', [{ permission: 'audit.view', effect: 'revoke' }], 'audit.view'),
+      false
+    );
+  });
+});

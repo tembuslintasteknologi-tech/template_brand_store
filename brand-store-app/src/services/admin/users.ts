@@ -1,6 +1,6 @@
 import { db } from '../../db/index.js';
 import { users } from '../../db/schema.js';
-import { and, count, desc, eq } from 'drizzle-orm';
+import { and, count, desc, eq, inArray } from 'drizzle-orm';
 import { recordAdminAction } from './auditLog.js';
 import { maskEmail, maskPhone } from '../security/piiMasker.js';
 
@@ -108,22 +108,50 @@ export async function setCustomerStatus(actorId: string, userId: string, status:
 }
 
 export async function countAdmins(): Promise<number> {
-  const [row] = await db.select({ total: count(users.id) }).from(users).where(eq(users.role, 'admin'));
+  const [row] = await db
+    .select({ total: count(users.id) })
+    .from(users)
+    .where(inArray(users.role, ['admin', 'super_admin']));
+  return Number(row?.total ?? 0);
+}
+
+async function countSuperAdmins(): Promise<number> {
+  const [row] = await db
+    .select({ total: count(users.id) })
+    .from(users)
+    .where(eq(users.role, 'super_admin'));
   return Number(row?.total ?? 0);
 }
 
 export async function setUserRole(
-  actorId: string,
+  actor: { id: string; role: string },
   userId: string,
-  role: 'admin' | 'customer'
+  role: 'admin' | 'customer' | 'super_admin' | string
 ): Promise<{ id: string; email: string; role: string; adminsRemaining: number }> {
-  if (!['admin', 'customer'].includes(role)) {
-    throw new AdminUserError('role must be admin or customer');
+  if (role === 'branch_admin') {
+    throw new AdminUserError('Role branch_admin dikelola lewat endpoint akun cabang');
+  }
+  if (!['admin', 'customer', 'super_admin'].includes(role)) {
+    throw new AdminUserError('role must be admin, customer, or super_admin');
   }
 
   const [user] = await db.select().from(users).where(eq(users.id, userId as any)).limit(1);
   if (!user) {
     throw new AdminUserError(`User not found: ${userId}`, 404);
+  }
+
+  if (role === 'super_admin' && actor.role !== 'super_admin') {
+    throw new AdminUserError('Hanya super admin yang boleh memberikan role super_admin', 403);
+  }
+  if (user.role === 'super_admin' && actor.role !== 'super_admin') {
+    throw new AdminUserError('Hanya super admin yang boleh mengubah akun super admin', 403);
+  }
+
+  if (user.role === 'super_admin' && role !== 'super_admin') {
+    const supers = await countSuperAdmins();
+    if (supers <= 1) {
+      throw new AdminUserError('Super admin terakhir tidak boleh diturunkan', 409);
+    }
   }
 
   if (user.role === 'admin' && role === 'customer') {
@@ -133,8 +161,8 @@ export async function setUserRole(
     }
   }
 
-  if (user.id === actorId && role === 'customer') {
-    throw new AdminUserError('Admin tidak boleh menurunkan perannya sendiri', 409);
+  if (user.id === actor.id && role !== user.role) {
+    throw new AdminUserError('Admin tidak boleh mengubah perannya sendiri', 409);
   }
 
   const [updated] = await db
@@ -143,9 +171,18 @@ export async function setUserRole(
     .where(eq(users.id, user.id))
     .returning({ id: users.id, email: users.email, role: users.role });
 
+  const action =
+    role === 'super_admin'
+      ? 'user.promote_super_admin'
+      : role === 'admin'
+        ? 'user.promote_admin'
+        : user.role === 'super_admin'
+          ? 'user.demote_super_admin'
+          : 'user.demote_admin';
+
   await recordAdminAction({
-    actorId,
-    action: role === 'admin' ? 'user.promote_admin' : 'user.demote_admin',
+    actorId: actor.id,
+    action,
     targetType: 'user',
     targetId: user.id,
     metadata: { previousRole: user.role, role },

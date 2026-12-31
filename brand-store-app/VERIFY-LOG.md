@@ -3641,3 +3641,61 @@ docker build -f brand-store-app/Dockerfile -t tembus-brandstore-api:cat004 .
   dan key guard. File disajikan dengan `nosniff` dan tanpa eksekusi server-side.
 - `drizzle-kit generate` tetap tidak dipakai karena journal tidak lengkap; jalur migrasi resmi
   tetap runner SQL `src/db/migrate.ts`.
+
+## 2026-12-30 - Peran Produksi, Payment Gateway, Akun Cabang, Analitik Cabang (PROD-001)
+
+Lingkup: role `super_admin`, konfigurasi payment gateway (secret terenkripsi, response redacted, key dilindungi dari endpoint settings generik), pengelolaan akun `branch_admin` oleh admin pusat, analitik per cabang di console, pengerasan webhook pembayaran, dokumentasi aturan kerja.
+
+### 1. Backend
+
+```powershell
+cd "E:\TEMBUS LINTAS TEKNOLOGI\TEMPLATE WEB MARKETPLACE\brand-store-app"
+npx tsc --noEmit
+-> exit 0
+
+npm run lint
+-> 27 problems (0 errors, 27 warnings), exit 0
+
+npm test
+# tests 948
+# suites 78
+# pass 948
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+-> exit 0
+```
+
+Test baru: `src/tests/paymentGateway.test.ts` (guard role, validasi schema, enkripsi dan redaksi secret, payload rusak, proteksi setting, validasi akun cabang). Tambahan assertion di `adminPermissions.test.ts`, `branchScope.test.ts`, dan `payment.test.ts`.
+
+### 2. Admin console
+
+```powershell
+cd "E:\TEMBUS LINTAS TEKNOLOGI\TEMPLATE WEB MARKETPLACE\admin-console"
+npm run typecheck
+-> exit 0
+
+npm run lint
+-> exit 0
+
+npm test
+# tests 42
+# pass 42
+# fail 0
+-> exit 0
+
+npm run build
+vite v8.3.8 building client environment for production...
+114 modules transformed.
+built in 389ms
+-> exit 0
+```
+
+File baru: `src/pages/BranchAnalyticsPage.tsx`, `src/pages/BranchAccountsPage.tsx`, `src/pages/PaymentGatewayPage.tsx`, `src/features/branchAnalytics/api.ts`, `src/features/branchAccounts/api.ts`, `src/features/paymentGateway/api.ts`.
+
+### 3. Batas verifikasi yang belum dijalankan
+
+- Postgres lokal di port 5432 menolak kredensial `.env` (`password authentication failed for user "postgres"`), dan Docker daemon tidak berjalan (`open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified`), jadi verifikasi live DB dan browser untuk alur baru belum dijalankan.
+- Verifikasi webhook dengan kredensial Midtrans/Xendit asli tetap menunggu staging dan kredensial owner.
+- Ringkasan dan matriks peran ada di `docs/PRODUCTION-READINESS.md`; bukti terstruktur ada di `docs/task-evidence/PROD-001.md`.

@@ -12,12 +12,12 @@ import {
 import { AuthContext, type AuthContextValue, type LoginOutcome } from './AuthContext';
 import { ApiError } from '../lib/http';
 
-const CONSOLE_ROLES = new Set(['admin', 'branch_admin']);
+const CONSOLE_ROLES = new Set(['super_admin', 'admin', 'branch_admin']);
 
 function assertConsoleRole(user: SessionUser): void {
   if (!CONSOLE_ROLES.has(user.role)) {
     throw new ApiError(
-      'Akun ini bukan admin. Console hanya untuk admin pusat dan admin cabang.',
+      'Akun ini bukan admin. Console hanya untuk super admin, admin pusat, dan admin cabang.',
       403,
       'ROLE_NOT_ALLOWED'
     );

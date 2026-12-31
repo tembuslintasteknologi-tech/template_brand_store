@@ -48,7 +48,7 @@ function actorOf(c: any): ChatUser {
 }
 
 function isStaff(user: ChatUser): boolean {
-  return user.role === 'admin' || user.role === 'branch_admin';
+  return user.role === 'super_admin' || user.role === 'admin' || user.role === 'branch_admin';
 }
 
 /**
@@ -58,7 +58,7 @@ function isStaff(user: ChatUser): boolean {
  */
 function staffScope(c: any): { ok: true; branchIds: string[] | null } | { ok: false; response: Response } {
   const user = actorOf(c);
-  if (user.role === 'admin') {
+  if (user.role === 'admin' || user.role === 'super_admin') {
     return { ok: true, branchIds: null };
   }
   const decision = resolveBranchAccess(user, null);

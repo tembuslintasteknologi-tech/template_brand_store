@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import { db } from '../../db/index.js';
 import { settings, storeLocations } from '../../db/schema.js';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, ne } from 'drizzle-orm';
 import { recordAdminAction } from '../admin/auditLog.js';
 import { unifiedConfig } from '../../config/unifiedConfig.js';
+import { PAYMENT_GATEWAY_SETTING_KEY } from '../payment/gatewayConfig.js';
 
 export class ConfigError extends Error {
   readonly status: number;
@@ -172,10 +173,24 @@ export function shouldBlockForMaintenance(enabled: boolean, path: string): boole
 
 const KEY_PATTERN = /^[a-zA-Z][a-zA-Z0-9_.-]{1,149}$/;
 
+export function isProtectedSettingKey(key: string): boolean {
+  return key === PAYMENT_GATEWAY_SETTING_KEY;
+}
+
+function assertNotProtectedKey(key: string): void {
+  if (isProtectedSettingKey(key)) {
+    throw new ConfigError(
+      `Setting ${key} hanya boleh diubah super admin lewat endpoint payment gateway`,
+      403
+    );
+  }
+}
+
 export function validateSetting(key: string, value: unknown): unknown {
   if (!KEY_PATTERN.test(key)) {
     throw new ConfigError(`Kunci setting tidak valid: ${key}`);
   }
+  assertNotProtectedKey(key);
   const validator = settingValidators[key];
   if (!validator) {
     if (value === null || typeof value !== 'object') {
@@ -191,10 +206,15 @@ export function validateSetting(key: string, value: unknown): unknown {
 }
 
 export async function listSettings() {
-  return db.select().from(settings).orderBy(asc(settings.key));
+  return db
+    .select()
+    .from(settings)
+    .where(ne(settings.key, PAYMENT_GATEWAY_SETTING_KEY))
+    .orderBy(asc(settings.key));
 }
 
 export async function getSettingRow(key: string) {
+  assertNotProtectedKey(key);
   const [row] = await db.select().from(settings).where(eq(settings.key, key)).limit(1);
   if (!row) {
     throw new ConfigError(`Setting tidak ditemukan: ${key}`, 404);

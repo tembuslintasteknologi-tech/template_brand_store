@@ -2,6 +2,7 @@ import type { SessionUser } from '../types/api';
 
 export interface Capabilities {
   isCenterAdmin: boolean;
+  isSuperAdmin: boolean;
   isBranchAdmin: boolean;
   canViewDashboard: boolean;
   canViewSubsidy: boolean;
@@ -9,6 +10,10 @@ export interface Capabilities {
   /** Plan editing only exists on the branch router, so a pusat admin never gets it. */
   canManageBranchPlans: boolean;
   canViewMonitoring: boolean;
+  canViewBranchAnalytics: boolean;
+  canViewBranchAccounts: boolean;
+  /** Payment gateway credentials are owned by super_admin only. */
+  canManagePaymentGateway: boolean;
   /** True when the server answered the permission catalog request. */
   scopesKnown: boolean;
 }
@@ -25,7 +30,8 @@ export function capabilitiesFor(
   effective: readonly string[] | null
 ): Capabilities {
   const role = user?.role ?? '';
-  const isCenterAdmin = role === 'admin';
+  const isSuperAdmin = role === 'super_admin';
+  const isCenterAdmin = role === 'admin' || isSuperAdmin;
   const isBranchAdmin = role === 'branch_admin';
   const scopesKnown = !isCenterAdmin || effective !== null;
 
@@ -39,12 +45,16 @@ export function capabilitiesFor(
 
   return {
     isCenterAdmin,
+    isSuperAdmin,
     isBranchAdmin,
     canViewDashboard: centerHas('dashboard.view'),
     canViewSubsidy,
     canManageSubsidy,
     canManageBranchPlans: isBranchAdmin && canViewSubsidy,
     canViewMonitoring: isCenterAdmin && canViewSubsidy,
+    canViewBranchAnalytics: centerHas('dashboard.view'),
+    canViewBranchAccounts: centerHas('users.manage'),
+    canManagePaymentGateway: isSuperAdmin,
     scopesKnown,
   };
 }
@@ -66,6 +76,15 @@ export function buildNavItems(capabilities: Capabilities): NavItem[] {
       label: 'Dashboard',
       hint: 'Penjualan, tren, dan aktivitas terbaru',
       match: (pathname) => pathname === '/dashboard',
+    });
+  }
+
+  if (capabilities.canViewBranchAnalytics) {
+    items.push({
+      to: '/branch-analytics',
+      label: 'Analitik cabang',
+      hint: 'Penjualan, refund, dan stok per cabang',
+      match: (pathname) => pathname.startsWith('/branch-analytics'),
     });
   }
 
@@ -100,6 +119,24 @@ export function buildNavItems(capabilities: Capabilities): NavItem[] {
     });
   }
 
+  if (capabilities.canViewBranchAccounts) {
+    items.push({
+      to: '/branch-accounts',
+      label: 'Akun cabang',
+      hint: 'Kelola akun admin cabang',
+      match: (pathname) => pathname.startsWith('/branch-accounts'),
+    });
+  }
+
+  if (capabilities.canManagePaymentGateway) {
+    items.push({
+      to: '/payment-gateway',
+      label: 'Payment gateway',
+      hint: 'Koneksi Midtrans, Xendit, transfer bank',
+      match: (pathname) => pathname.startsWith('/payment-gateway'),
+    });
+  }
+
   return items;
 }
 
@@ -111,6 +148,7 @@ export function landingPath(capabilities: Capabilities): string {
 }
 
 export function roleLabel(role: string): string {
+  if (role === 'super_admin') return 'Super admin';
   if (role === 'admin') return 'Admin pusat';
   if (role === 'branch_admin') return 'Admin cabang';
   if (role === 'customer') return 'Customer';

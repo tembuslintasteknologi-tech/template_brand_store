@@ -6,7 +6,7 @@ export const users = pgTable('users', {
   passwordHash: varchar('password_hash', { length: 255 }).notNull(),
   fullName: varchar('full_name', { length: 255 }).notNull(),
   phone: varchar('phone', { length: 50 }),
-  role: varchar('role', { length: 50 }).notNull().default('customer'), // 'admin' (pusat), 'branch_admin' (cabang), 'customer'
+  role: varchar('role', { length: 50 }).notNull().default('customer'), // 'super_admin' (owner), 'admin' (pusat), 'branch_admin' (cabang), 'customer'
   status: varchar('status', { length: 50 }).notNull().default('active'), // 'active', 'suspended', 'pending'
   branchId: uuid('branch_id').references(() => storeLocations.id, { onDelete: 'set null' }), // wajib terisi untuk role 'branch_admin'
   emailVerified: boolean('email_verified').default(false),

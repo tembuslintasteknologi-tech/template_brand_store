@@ -5,7 +5,10 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToString } from 'react-dom/server';
 import { Root } from '../src/app/Root';
+import { BranchAccountsPage } from '../src/pages/BranchAccountsPage';
+import { BranchAnalyticsPage } from '../src/pages/BranchAnalyticsPage';
 import { NotFoundPage } from '../src/pages/NotFoundPage';
+import { PaymentGatewayPage } from '../src/pages/PaymentGatewayPage';
 import { SubsidyMetrics } from '../src/features/subsidy/SubsidyMetrics';
 
 function renderWithProviders(element: ReactElement, path = '/') {
@@ -32,6 +35,19 @@ test('an unknown address renders the not-found page, not a blank screen', () => 
 
   assert.match(html, /Halaman ini tidak ada/);
   assert.match(html, /Kembali ke halaman awal/);
+});
+
+test('center admin pages render their headers and states', () => {
+  const analytics = renderWithProviders(<BranchAnalyticsPage />, '/branch-analytics');
+  assert.match(analytics, /Analitik cabang/);
+
+  const accounts = renderWithProviders(<BranchAccountsPage />, '/branch-accounts');
+  assert.match(accounts, /Akun admin cabang/);
+  assert.match(accounts, /Tambah akun/);
+
+  const gateway = renderWithProviders(<PaymentGatewayPage />, '/payment-gateway');
+  assert.match(gateway, /Payment gateway/);
+  assert.match(gateway, /Super admin/);
 });
 
 test('subsidy metrics render currency, ratio, and verdict in one block', () => {

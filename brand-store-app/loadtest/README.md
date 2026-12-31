@@ -4,10 +4,18 @@ Target from the checklist: p95 under 200ms at 10.000 concurrent users.
 
 ## Status
 
-The script exists and the thresholds are declared. The run has **not** been executed yet,
-because it needs an environment with Postgres, Redis, and enough client capacity to push
-10.000 virtual users. A laptop running the API and k6 on the same machine measures itself,
-not the API.
+The `smoke` scenario (10 VUs, 30s) ran locally on 2026-12-31 against the API on port 3187 with
+temporary PostgreSQL 17, Redis, and S3Mock on the same laptop (Ryzen 7 5800H, 8 cores / 16 logical,
+13.9 GB RAM). Result: 750/750 checks passed, `http_req_duration` p95 19.45ms, `http_req_failed`
+0.00%, `business_failures` 0.00%. That is a local sanity result, not the capacity SLA.
+
+The `load` scenario (ramping to 10.000 VUs) has **not** been executed; it needs a staging host
+with Postgres and Redis and enough client capacity. A laptop running the API and k6 on the same
+machine measures itself, not the API.
+
+Each VU sends `X-Forwarded-For: 10.<vu>.<vu>.1` so the API rate limiter (100 requests/minute per
+IP) sees distinct clients, and sleeps 2 seconds between 3-request iterations. This assumes the
+production reverse proxy overwrites or normalizes `X-Forwarded-For` from untrusted clients.
 
 ## Run it
 

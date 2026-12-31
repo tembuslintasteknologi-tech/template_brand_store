@@ -3922,3 +3922,100 @@ match=True
 ```
 
 Catatan: sebelum perbaikan `restore-db.ps1`, `pg_restore` gagal exit 1 karena tidak menerima nama database; setelah `--dbname $conn.Database` ditambahkan restore berhasil. Server API, PostgreSQL sementara, S3Mock, Redis uji, direktori data sementara, dan dump sementara sudah dihentikan dan dihapus setelah verifikasi. Batas: verifikasi storage memakai S3Mock, bukan MinIO produksi; webhook provider asli di staging, jadwal backup cron, dan secret produksi tetap gate owner. Bukti terstruktur di `docs/task-evidence/PROD-003.md`.
+
+### 4. Smoke alur lengkap dan load test k6 smoke lokal (PROD-004, 2026-12-31)
+
+Lingkungan: PostgreSQL 17 sementara port 55433 database `brand_store_smoke` (23 migrasi, seed admin, super_admin, katalog demo), Redis container port 56379, S3Mock port 59000 bucket `brand-store`, API `bun run src/index.ts` port 3187. Stub Tembus lokal dijalankan oleh skrip smoke di port 59100 lewat `SMOKE_EXTENDED=1`; kunci pembayaran dan secret webhook hanya nilai uji di environment proses.
+
+```powershell
+# Backend
+cd brand-store-app
+npx tsc --noEmit
+# tsc_exit=0
+npm run lint
+# 27 problems (0 errors, 27 warnings), lint_exit=0
+npm test
+# tests 961, suites 80, pass 961, fail 0, test_exit=0
+npx prettier --check loadtest/k6-smoke.js scripts/smoke-test.mjs scripts/smoke-flows.mjs
+# All matched files use Prettier code style! prettier_exit=0
+
+# Console
+cd admin-console
+npm run typecheck
+# typecheck_exit=0
+npm run lint
+# lint_exit=0
+npm test
+# tests 44, pass 44, fail 0, test_exit=0
+npm run build
+# built in 297ms, build_exit=0
+
+# Smoke default (tanpa stub provider)
+cd brand-store-app
+$env:API_BASE='http://127.0.0.1:3187'
+$env:ADMIN_EMAIL='admin@brandstore.com'
+$env:ADMIN_PASSWORD='<nilai seed dari environment pengujian, tidak dicatat>'
+node scripts/smoke-test.mjs
+# SKIP alur checkout, webhook pembayaran, dan logistik (set SMOKE_EXTENDED=1)
+# summary: 50/50 checks passed
+# default_smoke_exit=0
+
+# Smoke extended (stub Tembus lokal dan webhook bertanda tangan)
+$env:SMOKE_EXTENDED='1'
+$env:SMOKE_STUB_PORT='59100'
+$env:MIDTRANS_SERVER_KEY='<kunci uji, tidak dicatat>'
+$env:TEMBUS_WEBHOOK_SECRET='<secret uji, tidak dicatat>'
+node scripts/smoke-test.mjs
+# PASS customer can read an empty persistent cart
+# PASS customer can add an item to the persistent cart
+# PASS customer can update cart quantity
+# PASS customer can remove a cart line
+# PASS customer cannot read cart recovery summary (403)
+# PASS admin can read cart recovery summary
+# PASS customer can review a delivered order as verified purchase
+# PASS public review list includes the new review
+# PASS customer can mark a review helpful
+# PASS customer can report a review
+# PASS admin can see pending review reports
+# PASS admin can reply to a review
+# PASS hidden review disappears from the public list
+# PASS unhidden review returns to the public list
+# PASS admin can resolve a review report
+# PASS seeded demo product is available for branch checkout
+# PASS admin can list branches and find PUSAT
+# PASS checkout creates an order with ondemand shipping
+# PASS signed Midtrans webhook marks the order paid
+# PASS duplicate payment webhook is idempotent
+# PASS invalid payment webhook signature is rejected (401)
+# PASS customer cannot create a shipment (403)
+# PASS admin can create an AWB for the paid order
+# PASS tracking returns in_transit and moves order to shipped
+# PASS signed logistics webhook marks shipment and order delivered
+# PASS customer sees the delivered order in my-orders
+# PASS refresh rotates to a new token pair
+# PASS reusing a rotated refresh token is rejected
+# PASS rotated access token authenticates
+# PASS logout succeeds
+# PASS logout revokes the access token
+# PASS logout revokes the refresh token
+# PASS account locks after 5 failed logins (429 + Retry-After)
+# PASS admin is blocked from payment gateway config (403)
+# PASS admin can upload an image to storage
+# PASS uploaded image can be read back from storage
+# PASS admin can delete uploaded image
+# PASS deleted image is no longer served
+# summary: 61/61 checks passed
+# smoke_exit=0
+
+# Load test k6 smoke (10 VU, 30 detik)
+k6 run -e BASE_URL=http://127.0.0.1:3187 loadtest/k6-smoke.js
+# k6_exit=0 samples=19 pg_max_connections=11 redis_max_clients=1
+# business_failures: 'rate<0.01' rate=0.00%
+# http_req_duration: 'p(95)<200' p(95)=19.45ms
+# http_req_failed: 'rate<0.01' rate=0.00%
+# checks: 750/750 (100.00%), iterations: 150, http_reqs: 450
+# http_req_duration: avg=9.45ms min=2.09ms med=8.06ms max=25.74ms p(90)=16.26ms p(95)=19.45ms
+# machine: AMD Ryzen 7 5800H, cores=8, logical=16, ram_gb=13.9 (API, PostgreSQL, Redis, S3Mock, k6 di mesin yang sama)
+```
+
+Catatan: run k6 pertama sebelum perbaikan skrip keluar `k6_exit=99` dengan `http_req_failed` 49.54% karena seluruh VU berbagi IP `127.0.0.1` dan terkena rate limiter 100 request/menit; log API mencatat 429. Setelah skrip mengirim `X-Forwarded-For` per VU dan jeda 2 detik, run kedua lulus semua ambang. Batas: stub Tembus dan kunci Midtrans uji bukan provider asli; skenario load 10.000 VU belum dijalankan. Server API, PostgreSQL sementara, container Redis/S3Mock uji, dan direktori data sementara dihentikan dan dihapus setelah verifikasi. Bukti terstruktur di `docs/task-evidence/PROD-004.md`.

@@ -1,25 +1,25 @@
 # Graph Report - .  (2026-12-31)
 
 ## Corpus Check
-- 267 files · ~215,411 words
+- 267 files · ~216,337 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 2207 nodes · 5339 edges · 92 communities detected
+- 2208 nodes · 5341 edges · 92 communities detected
 - Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS
 - Token cost: 0 input · 0 output
-- Edge kinds: contains: 1761 · imports: 1528 · calls: 803 · imports_from: 598 · MODIFIES: 238 · ON_BRANCH: 125 · method: 106 · references: 89 · PARENT_OF: 63 · inherits: 15 · implements: 5 · cites: 4 · re_exports: 4
+- Edge kinds: contains: 1761 · imports: 1528 · calls: 803 · imports_from: 598 · MODIFIES: 238 · ON_BRANCH: 126 · method: 106 · references: 89 · PARENT_OF: 64 · inherits: 15 · implements: 5 · cites: 4 · re_exports: 4
 
 
 ## Input Scope
 - Requested: auto
 - Resolved: committed (source: default-auto)
-- Included files: 267 · Candidates: 769
-- Excluded: 0 untracked · 27131 ignored · 7 sensitive · 0 missing committed
+- Included files: 267 · Candidates: 772
+- Excluded: 1 untracked · 27131 ignored · 7 sensitive · 0 missing committed
 - Recommendation: Use --scope all or graphify.yaml inputs.corpus for a knowledge-base folder.
 
 ## Graph Freshness
-- Built from Git commit: `160064b`
+- Built from Git commit: `d4c66b1`
 - Compare this hash to `git rev-parse HEAD` before trusting freshness-sensitive graph output.
 ## God Nodes (most connected - your core abstractions)
 1. `db` - 57 edges
@@ -43,7 +43,7 @@
 - `addFlashSaleItem()` --calls--> `assertItemNotDuplicated()`  [EXTRACTED]
   src/services/promo/flashSaleRepository.ts → src/services/promo/flashSaleRepository.ts  _Bridges community 51 → community 44_
 - `d4f150d chore: restore recovered application files` --ON_BRANCH--> `restore-recovered-files`  [EXTRACTED]
-  git → git  _Bridges community 3 → community 8_
+  git → git  _Bridges community 3 → community 7_
 
 ## Communities
 
@@ -76,12 +76,12 @@ Cohesion: 0.07
 Nodes (54): referralCodes, referrals, AdminReferralView, assertQualifyingOrder(), awardSide(), cancelReferral(), claimReferral(), ClaimReferralInput (+46 more)
 
 ### Community 7 - "Community 7"
-Cohesion: 0.08
-Nodes (46): adjustBranchStock(), AdjustBranchStockInput, BranchInventoryItem, ensureBranchRow(), syncVariantAggregate(), assertReservationInput(), BranchReleaseResult, BranchReservationResult (+38 more)
+Cohesion: 0.09
+Nodes (56): backup/pre-secret-clean-main, backup/pre-secret-clean-recovery, main, rescue-recovered-15020f0, restore-recovered-files, sanitized-main, 020d2b2 docs(checklist): audit status Phase 3 Advanced, 4 baris partial jadi [~] dan rekap dihitung ulang, 0bc44bb feat(BR-013): dashboard cabang (+48 more)
 
 ### Community 8 - "Community 8"
-Cohesion: 0.09
-Nodes (55): backup/pre-secret-clean-main, backup/pre-secret-clean-recovery, main, rescue-recovered-15020f0, restore-recovered-files, sanitized-main, 020d2b2 docs(checklist): audit status Phase 3 Advanced, 4 baris partial jadi [~] dan rekap dihitung ulang, 0bc44bb feat(BR-013): dashboard cabang (+47 more)
+Cohesion: 0.08
+Nodes (46): adjustBranchStock(), AdjustBranchStockInput, BranchInventoryItem, ensureBranchRow(), syncVariantAggregate(), assertReservationInput(), BranchReleaseResult, BranchReservationResult (+38 more)
 
 ### Community 9 - "Community 9"
 Cohesion: 0.07
@@ -432,7 +432,7 @@ Nodes (2): admin_permission_grants, users
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `db` connect `Community 38` to `Community 73`, `Community 42`, `Community 37`, `Community 58`, `Community 76`, `Community 59`, `Community 3`, `Community 10`, `Community 13`, `Community 52`, `Community 7`, `Community 22`, `Community 17`, `Community 11`, `Community 26`, `Community 27`, `Community 28`, `Community 12`, `Community 24`, `Community 1`, `Community 14`, `Community 36`, `Community 56`, `Community 5`, `Community 35`, `Community 69`, `Community 45`, `Community 31`, `Community 4`, `Community 44`, `Community 15`, `Community 6`, `Community 9`, `Community 55`, `Community 0`, `Community 2`, `Community 32`, `Community 39`?**
+- **Why does `db` connect `Community 38` to `Community 73`, `Community 42`, `Community 37`, `Community 58`, `Community 76`, `Community 59`, `Community 3`, `Community 10`, `Community 13`, `Community 52`, `Community 8`, `Community 22`, `Community 17`, `Community 11`, `Community 26`, `Community 27`, `Community 28`, `Community 12`, `Community 24`, `Community 1`, `Community 14`, `Community 36`, `Community 56`, `Community 5`, `Community 35`, `Community 69`, `Community 45`, `Community 31`, `Community 4`, `Community 44`, `Community 15`, `Community 6`, `Community 9`, `Community 55`, `Community 0`, `Community 2`, `Community 32`, `Community 39`?**
   _High betweenness centrality (0.074) - this node is a cross-community bridge._
 - **Why does `authMiddleware()` connect `Community 20` to `Community 42`, `Community 58`, `Community 10`, `Community 37`, `Community 11`, `Community 27`, `Community 47`, `Community 55`, `Community 12`, `Community 1`, `Community 36`, `Community 51`, `Community 56`, `Community 5`, `Community 35`, `Community 38`, `Community 14`, `Community 4`, `Community 0`, `Community 6`, `Community 9`, `Community 2`, `Community 16`, `Community 32`, `Community 34`, `Community 31`?**
   _High betweenness centrality (0.013) - this node is a cross-community bridge._

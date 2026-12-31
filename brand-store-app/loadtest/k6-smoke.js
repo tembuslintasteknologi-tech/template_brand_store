@@ -72,14 +72,20 @@ function json(res) {
 }
 
 export default function () {
-  const health = http.get(`${BASE_URL}/health`);
+  // Every VU is one client IP. The API rate limiter allows 100 requests per minute
+  // per IP, so 3 requests every 2 seconds keeps each simulated user under it.
+  const vu = __VU > 0 ? __VU : 1;
+  const headers = { 'X-Forwarded-For': `10.${(vu >> 8) & 255}.${vu & 255}.1` };
+
+  const health = http.get(`${BASE_URL}/health`, { headers });
   check(health, { 'health 200': (r) => r.status === 200 });
   failures.add(health.status !== 200);
 
   const products = http.get(`${BASE_URL}/api/v1/products?limit=20`, {
+    headers,
     tags: { endpoint: 'products_list' },
   });
-  productListDuration.add(products.timing.duration);
+  productListDuration.add(products.timings.duration);
   const productBody = json(products);
   check(products, {
     'products 200': (r) => r.status === 200,
@@ -89,11 +95,12 @@ export default function () {
   failures.add(products.status !== 200 || productBody?.success !== true);
 
   const banners = http.get(`${BASE_URL}/api/v1/banners`, {
+    headers,
     tags: { endpoint: 'banner_list' },
   });
-  bannerListDuration.add(banners.timing.duration);
+  bannerListDuration.add(banners.timings.duration);
   check(banners, { 'banners 200': (r) => r.status === 200 });
   failures.add(banners.status !== 200);
 
-  sleep(1);
+  sleep(2);
 }

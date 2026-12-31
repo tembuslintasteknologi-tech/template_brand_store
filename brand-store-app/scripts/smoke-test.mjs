@@ -1,5 +1,8 @@
 // Smoke test end-to-end terhadap API nyata (PostgreSQL + Redis + object storage hidup).
 // Jalankan: API_BASE=http://127.0.0.1:3100 ADMIN_EMAIL=... ADMIN_PASSWORD=... node scripts/smoke-test.mjs
+// Alur checkout, webhook pembayaran, dan logistik memakai stub Tembus lokal bila SMOKE_EXTENDED=1.
+import { runExtendedSmoke } from './smoke-flows.mjs';
+
 const BASE = process.env.API_BASE || 'http://127.0.0.1:3100';
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'admin@brandstore.com';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'Admin12345!';
@@ -12,6 +15,9 @@ async function call(method, path, body, token, ip, extraHeaders = {}) {
   ipCounter += 1;
   let payload;
   if (body instanceof FormData) {
+    payload = body;
+  } else if (typeof body === 'string') {
+    headers['Content-Type'] = 'application/json';
     payload = body;
   } else if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
@@ -340,6 +346,19 @@ check(
   report.status === 200 && report.body?.data?.summary?.orderCount >= 1,
   report.body
 );
+
+// 21b. cart, review, checkout, webhook pembayaran, dan logistik
+await runExtendedSmoke({
+  call,
+  check,
+  adminToken,
+  customerToken,
+  productId,
+  orderId,
+  orderNumber: order.body?.data?.orderNumber,
+  totalAmount: order.body?.data?.totalAmount,
+  stamp,
+});
 
 // 22. refresh rotation
 const refreshed = await call('POST', '/api/v1/auth/refresh', {

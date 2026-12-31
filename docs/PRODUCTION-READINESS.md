@@ -1,7 +1,7 @@
 # TEMBUS Production Readiness
 
 Tanggal: 2026-12-30, diperbarui 2026-12-31
-Status: implementasi inti, pengerasan autentikasi, verifikasi live DB/API, verifikasi browser, smoke test 35/35 dengan storage hidup, dan restore database end-to-end selesai. Gate rilis tersisa adalah input owner: secret produksi, kredensial provider asli untuk webhook staging, jadwal backup, dan S3/MinIO produksi.
+Status: implementasi inti, pengerasan autentikasi, verifikasi live DB/API, verifikasi browser, smoke test 61/61 (default 50/50) dengan storage hidup, load test k6 smoke lokal, dan restore database end-to-end selesai. Gate rilis tersisa adalah input owner: secret produksi, kredensial provider asli untuk webhook staging, load test 10.000 VU di staging, jadwal backup, S3/MinIO produksi, dan normalisasi `X-Forwarded-For` di reverse proxy.
 
 ## Tujuan
 
@@ -95,6 +95,22 @@ Catatan: `super_admin` adalah role baru. Akun dibuat lewat seed bila `SUPER_ADMI
 - `scripts/restore-db.ps1` mengirim `--dbname` ke `pg_restore` sehingga restore end-to-end berhasil;
   jumlah baris tabel inti setelah restore sama dengan sumber (`6,3,2,3`).
 
+### Verifikasi alur lengkap dan load test smoke lokal (PROD-004, 2026-12-31)
+
+- `scripts/smoke-flows.mjs` ditambahkan dan dipanggil dari `scripts/smoke-test.mjs`: cart persisten
+  (tambah, ubah, hapus, pengingkaran admin 403, ringkasan cart recovery admin), review terverifikasi
+  dari order `delivered` (buat, helpful, report, balas admin, sembunyikan/tampilkan, resolve report).
+- Dengan `SMOKE_EXTENDED=1`, smoke menjalankan stub HTTP Tembus lokal di port 59100: checkout produk
+  demo cabang PUSAT dengan ongkir on-demand 15000, webhook Midtrans bertanda tangan SHA512 menjadi
+  `paid`, replay idempoten, signature salah 401, admin membuat AWB, tracking `in_transit` menjadi
+  `shipped`, webhook logistik bertanda tangan HMAC-SHA256 menjadi `delivered`, dan customer melihat
+  order `delivered`. Hasil: 61/61 check lulus; tanpa `SMOKE_EXTENDED` 50/50 check lulus.
+- `loadtest/k6-smoke.js` diperbaiki (`products.timings.duration`, `X-Forwarded-For` per VU, jeda 2
+  detik) dan skenario `smoke` 10 VU 30 detik dijalankan lokal: 750/750 check, p95 19.45ms,
+  `http_req_failed` 0.00%, `business_failures` 0.00%, puncak 11 koneksi PostgreSQL dan 1 Redis.
+- Batas: provider Tembus dan Midtrans memakai stub dan kunci uji lokal, bukan sandbox asli;
+  skenario `load` 10.000 VU belum dijalankan dan tetap butuh host staging terpisah.
+
 ### Konfigurasi
 
 Variabel environment baru atau diperjelas di `brand-store-app/.env.example`:
@@ -108,8 +124,8 @@ Variabel environment baru atau diperjelas di `brand-store-app/.env.example`:
 ## Bukti verifikasi
 
 Semua bukti perintah dicatat di `brand-store-app/VERIFY-LOG.md` blok tanggal 2026-12-30 dan
-2026-12-31, serta `docs/task-evidence/PROD-001.md`, `docs/task-evidence/PROD-002.md`, dan
-`docs/task-evidence/PROD-003.md`.
+2026-12-31, serta `docs/task-evidence/PROD-001.md`, `docs/task-evidence/PROD-002.md`,
+`docs/task-evidence/PROD-003.md`, dan `docs/task-evidence/PROD-004.md`.
 
 - Backend 2026-12-31: `npx tsc --noEmit` exit 0, `npm run lint` 0 error/27 warning, `npm test`
   961 pass/0 fail.
@@ -121,6 +137,11 @@ Semua bukti perintah dicatat di `brand-store-app/VERIFY-LOG.md` blok tanggal 202
   laporan, upload/read/delete storage); 32/32 check PROD-002 sebelumnya tetap lulus.
 - Backup/restore 2026-12-31: dump 0.16 MB direstore end-to-end ke database terpisah; jumlah baris
   tabel inti cocok (`6,3,2,3`).
+- Live alur lengkap 2026-12-31: smoke extended 61/61 check lulus (cart, review, checkout on-demand
+  dengan stub Tembus, webhook Midtrans bertanda tangan dengan kunci uji, AWB, tracking, webhook
+  logistik, my-orders `delivered`); smoke default 50/50 check lulus. k6 smoke lokal 10 VU 30 detik:
+  750/750 check, `http_req_duration` p95 19.45ms, `http_req_failed` 0.00%, `business_failures`
+  0.00%, puncak 11 koneksi PostgreSQL dan 1 koneksi Redis (API dan k6 di mesin yang sama).
 - Browser 2026-12-31: login admin/super_admin/branch_admin, halaman Akun cabang, Analitik cabang,
   Payment gateway redacted, penolakan akses, refresh otomatis setelah access token rusak, logout
   membersihkan sesi.
@@ -141,6 +162,11 @@ Semua bukti perintah dicatat di `brand-store-app/VERIFY-LOG.md` blok tanggal 202
 - Jadwal backup cron atau Task Scheduler belum dibuat; script backup dan restore sudah terbukti
   end-to-end secara lokal.
 - Metode pembayaran manual tetap memerlukan prosedur verifikasi admin di luar webhook publik.
+- Smoke extended dan load test k6 smoke memakai stub Tembus lokal serta kunci pembayaran uji; webhook
+  provider asli di staging tetap gate owner. Load test 10.000 VU belum dijalankan.
+- Rate limiter membaca nilai paling kiri `X-Forwarded-For` (`src/middleware/security.ts`). Reverse
+  proxy produksi wajib menimpa atau menormalkan header itu; bila API diekspos langsung, klien bisa
+  memalsukan IP untuk melewati batas. Ini tindak lanjut keamanan untuk owner.
 - Item checklist lain yang sudah tercatat `[~]` dan butuh data manusia atau kredensial tetap di
   `TASK-CHECKLIST.md`.
 

@@ -3797,3 +3797,128 @@ http://127.0.0.1:5173/login
 - Webhook Midtrans/Xendit nyata di staging tetap butuh kredensial dan akses staging milik owner.
 - Secret produksi (`JWT_SECRET`, `JWT_REFRESH_SECRET`, `TOTP_ENCRYPTION_KEY`, `CORS_ORIGIN`, `SUPER_ADMIN_*`) wajib diisi owner; guard sekarang menolak placeholder `.env.example`.
 - Bukti terstruktur ada di `docs/task-evidence/PROD-002.md` dan pembaruan `docs/task-evidence/PROD-001.md`.
+
+---
+
+## 2026-12-31 - Smoke Test Live, State Machine Order, Restore DB (PROD-003)
+
+Perubahan: `scripts/smoke-test.mjs` ditulis ulang mengikuti kontrak API saat ini; `src/routes/orders.ts` menegakkan `validateTransition` pada `PATCH /api/v1/orders/admin/:id/status` (400 `INVALID_TRANSITION`); `scripts/restore-db.ps1` mengirim `--dbname` ke `pg_restore`.
+
+### 1. Backend, console, dan format
+
+```powershell
+cd "E:\TEMBUS LINTAS TEKNOLOGI\TEMPLATE WEB MARKETPLACE\brand-store-app"
+npx tsc --noEmit
+-> exit 0
+npm run lint
+-> 27 problems (0 errors, 27 warnings)
+-> exit 0
+npm test
+# tests 961
+# pass 961
+# fail 0
+# skipped 0
+-> exit 0
+npx prettier --check src/routes/orders.ts scripts/smoke-test.mjs
+Checking formatting...
+All matched files use Prettier code style!
+-> exit 0
+
+cd "E:\TEMBUS LINTAS TEKNOLOGI\TEMPLATE WEB MARKETPLACE\admin-console"
+npm run typecheck
+-> exit 0
+npm test
+# tests 44
+# pass 44
+# fail 0
+# skipped 0
+-> exit 0
+```
+
+### 2. Live API dengan PostgreSQL, Redis, dan S3Mock
+
+Lingkungan: PostgreSQL 17 sementara `127.0.0.1:55433` database `brand_store_smoke` (23 migrasi, seed admin dan super_admin), Redis container `127.0.0.1:56379`, S3Mock `127.0.0.1:59000` bucket `brand-store`, API `bun run src/index.ts` port 3187. Nilai secret pengujian hanya di environment proses.
+
+```powershell
+$env:DATABASE_URL='postgres://postgres@127.0.0.1:55433/brand_store_smoke'
+$env:ADMIN_EMAIL='admin@brandstore.com'
+$env:ADMIN_PASSWORD='<nilai seed dari environment pengujian, tidak dicatat>'
+node --import tsx/esm src/db/migrate.ts
+  ok  0022_schema_drift_catalog_wishlists.sql (2 ms)
+Selesai. Diterapkan sekarang: 23, total tercatat: 23.
+migrate=0
+
+node --import tsx/esm src/db/seed.ts
+[seed] super admin created: owner@tembus.test
+[seed] settings ensured: 9
+[seed] cabang PUSAT: Gudang Utama
+[seed] cabang CBG-BDG: TEMBUS Cabang Bandung
+[seed] cabang CBG-SBY: TEMBUS Cabang Surabaya
+[seed] katalog demo: kaos-tembus-demo
+[seed] stok demo tersebar ke 3 cabang, total 70
+[seed] done
+seed=0
+
+curl http://127.0.0.1:3187/health
+{"success":true,"data":{"status":"ok","service":"brand-store-api","version":"2.0.0","uptimeSeconds":182,"checks":{"database":"up","redis":"up","storage":"up"}}}
+
+API_BASE=http://127.0.0.1:3187 ADMIN_EMAIL=... ADMIN_PASSWORD=... node scripts/smoke-test.mjs
+PASS GET /health returns 200 with database, redis, and storage up
+PASS POST /api/v1/auth/register creates a customer
+PASS duplicate register is rejected with 400
+PASS POST /api/v1/auth/login returns signed access + refresh token
+PASS access token lifetime is 900s
+PASS refresh token lifetime is 604800s
+PASS seeded admin can log in with a signed token pair
+PASS customer token reaches protected my-orders
+PASS customer token gets 403 on /api/v1/admin/dashboard
+PASS admin can create a product
+PASS customer cannot create a product (403)
+PASS GET /api/v1/products returns published items with cursor page metadata
+PASS invalid cursor is rejected with 400 INVALID_CURSOR
+PASS GET /api/v1/products/:slug returns the product
+PASS admin can create a promo
+PASS promo validation applies 10% discount (30000)
+PASS customer can create an order
+PASS customer sees the order in my-orders
+PASS admin can move order pending -> paid
+PASS state machine rejects paid -> shipped
+PASS admin can advance order to delivered
+PASS GET /api/v1/admin/dashboard returns KPI
+PASS sales report returns summary
+PASS refresh rotates to a new token pair
+PASS reusing a rotated refresh token is rejected
+PASS rotated access token authenticates
+PASS logout succeeds
+PASS logout revokes the access token
+PASS logout revokes the refresh token
+PASS account locks after 5 failed logins (429 + Retry-After)
+PASS admin is blocked from payment gateway config (403)
+PASS admin can upload an image to storage
+PASS uploaded image can be read back from storage
+PASS admin can delete uploaded image
+PASS deleted image is no longer served
+
+summary: 35/35 checks passed
+smoke_exit=0
+```
+
+### 3. Backup dan restore database end-to-end
+
+```powershell
+$env:DATABASE_URL='postgres://postgres@127.0.0.1:55433/brand_store_smoke'
+./scripts/backup-db.ps1 -OutputDir <temp>
+Backup brand_store_smoke@127.0.0.1:55433 ke <temp>\brand_store_smoke-20261231-102036.dump
+Selesai: brand_store_smoke-20261231-102036.dump (0.16 MB)
+dump=brand_store_smoke-20261231-102036.dump size=172695
+
+$env:DATABASE_URL='postgres://postgres@127.0.0.1:55433/brand_store_restore'
+./scripts/restore-db.ps1 -File <dump> -Force
+Restore <dump> ke brand_store_restore@127.0.0.1:55433
+Restore selesai. Jalankan hitungan pada tabel inti untuk membuktikan isi database.
+source_counts=6,3,2,3
+restore_counts=6,3,2,3
+match=True
+```
+
+Catatan: sebelum perbaikan `restore-db.ps1`, `pg_restore` gagal exit 1 karena tidak menerima nama database; setelah `--dbname $conn.Database` ditambahkan restore berhasil. Server API, PostgreSQL sementara, S3Mock, Redis uji, direktori data sementara, dan dump sementara sudah dihentikan dan dihapus setelah verifikasi. Batas: verifikasi storage memakai S3Mock, bukan MinIO produksi; webhook provider asli di staging, jadwal backup cron, dan secret produksi tetap gate owner. Bukti terstruktur di `docs/task-evidence/PROD-003.md`.

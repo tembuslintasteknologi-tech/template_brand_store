@@ -123,7 +123,9 @@ try {
 
     Write-Host "Restore $dumpPath ke $($conn.Database)@$($conn.Host):$($conn.Port)"
 
-    & $pgRestore.Source --clean --if-exists --no-owner --no-privileges --exit-on-error $dumpPath
+    # pg_restore tidak membaca PGDATABASE; nama database harus lewat --dbname. Host, user, dan
+    # password tetap dari environment supaya kredensial tidak muncul di argumen proses.
+    & $pgRestore.Source --clean --if-exists --no-owner --no-privileges --exit-on-error --dbname $conn.Database $dumpPath
     if ($LASTEXITCODE -ne 0) {
         throw "pg_restore gagal dengan exit code $LASTEXITCODE."
     }

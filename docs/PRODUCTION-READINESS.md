@@ -1,7 +1,7 @@
 # TEMBUS Production Readiness
 
 Tanggal: 2026-12-30, diperbarui 2026-12-31
-Status: implementasi inti, pengerasan autentikasi, verifikasi live DB/API, dan verifikasi browser selesai. Gate rilis tersisa adalah input owner: secret produksi, kredensial provider asli untuk webhook staging, dan S3/MinIO saat verifikasi `/health` penuh.
+Status: implementasi inti, pengerasan autentikasi, verifikasi live DB/API, verifikasi browser, smoke test 35/35 dengan storage hidup, dan restore database end-to-end selesai. Gate rilis tersisa adalah input owner: secret produksi, kredensial provider asli untuk webhook staging, jadwal backup, dan S3/MinIO produksi.
 
 ## Tujuan
 
@@ -84,6 +84,17 @@ Catatan: `super_admin` adalah role baru. Akun dibuat lewat seed bila `SUPER_ADMI
 - Console menyimpan `refreshToken`, melakukan refresh single-flight saat 401 lalu mengulang request
   sekali, dan memanggil endpoint logout saat keluar.
 
+### Verifikasi live storage, state machine order, dan restore database (PROD-003, 2026-12-31)
+
+- `scripts/smoke-test.mjs` ditulis ulang mengikuti kontrak API saat ini dan lulus 35/35 check
+  terhadap PostgreSQL 17 sementara, Redis, S3Mock, dan API hidup.
+- `/health` melaporkan `database: up`, `redis: up`, dan `storage: up`; upload gambar, baca ulang,
+  hapus, dan 404 setelah hapus terbukti lewat smoke test.
+- `PATCH /api/v1/orders/admin/:id/status` menegakkan `validateTransition` dari state machine order;
+  transisi tidak valid ditolak 400 `INVALID_TRANSITION`.
+- `scripts/restore-db.ps1` mengirim `--dbname` ke `pg_restore` sehingga restore end-to-end berhasil;
+  jumlah baris tabel inti setelah restore sama dengan sumber (`6,3,2,3`).
+
 ### Konfigurasi
 
 Variabel environment baru atau diperjelas di `brand-store-app/.env.example`:
@@ -97,16 +108,19 @@ Variabel environment baru atau diperjelas di `brand-store-app/.env.example`:
 ## Bukti verifikasi
 
 Semua bukti perintah dicatat di `brand-store-app/VERIFY-LOG.md` blok tanggal 2026-12-30 dan
-2026-12-31, serta `docs/task-evidence/PROD-001.md` dan `docs/task-evidence/PROD-002.md`.
+2026-12-31, serta `docs/task-evidence/PROD-001.md`, `docs/task-evidence/PROD-002.md`, dan
+`docs/task-evidence/PROD-003.md`.
 
 - Backend 2026-12-31: `npx tsc --noEmit` exit 0, `npm run lint` 0 error/27 warning, `npm test`
   961 pass/0 fail.
 - Console 2026-12-31: `npm run typecheck`, `npm run lint`, `npm test` 44 pass/0 fail, `npm run build`
   exit 0.
 - Live DB/API 2026-12-31: PostgreSQL 17 sementara port 55433 (23 migrasi, seed admin dan super_admin),
-  Redis mock, API port 3187; 32/32 check lulus (login semua role, penolakan token mock, guard role,
-  gateway redacted dan terenkripsi, akun cabang buat/suspend/aktif, analitik cabang, webhook palsu
-  401, rotasi refresh dan replay 401, logout mencabut token, lockout 429).
+  Redis, S3Mock, API port 3187; `/health` database, redis, dan storage up; smoke test 35/35 lulus
+  (auth, refresh/logout, lockout, role guard, produk, promo, order, state machine order, dashboard,
+  laporan, upload/read/delete storage); 32/32 check PROD-002 sebelumnya tetap lulus.
+- Backup/restore 2026-12-31: dump 0.16 MB direstore end-to-end ke database terpisah; jumlah baris
+  tabel inti cocok (`6,3,2,3`).
 - Browser 2026-12-31: login admin/super_admin/branch_admin, halaman Akun cabang, Analitik cabang,
   Payment gateway redacted, penolakan akses, refresh otomatis setelah access token rusak, logout
   membersihkan sesi.
@@ -122,8 +136,10 @@ Semua bukti perintah dicatat di `brand-store-app/VERIFY-LOG.md` blok tanggal 202
   webhook provider nyata baru bisa diverifikasi di staging setelah kredensial tersedia.
 - Secret produksi (`JWT_SECRET`, `JWT_REFRESH_SECRET`, `TOTP_ENCRYPTION_KEY`, `CORS_ORIGIN`,
   `SUPER_ADMIN_*`) wajib diisi owner di environment server; placeholder ditolak saat startup.
-- `/health` pada sesi live 2026-12-31 melaporkan `storage: down` karena S3Mock tidak dijalankan;
-  bukti storage hidup tetap verifikasi CAT-004 2026-12-19 dengan compose.
+- Verifikasi storage live 2026-12-31 memakai S3Mock (`/health` `storage: up`); S3/MinIO produksi
+  tetap perlu disediakan dan diverifikasi owner di staging atau production.
+- Jadwal backup cron atau Task Scheduler belum dibuat; script backup dan restore sudah terbukti
+  end-to-end secara lokal.
 - Metode pembayaran manual tetap memerlukan prosedur verifikasi admin di luar webhook publik.
 - Item checklist lain yang sudah tercatat `[~]` dan butuh data manusia atau kredensial tetap di
   `TASK-CHECKLIST.md`.
@@ -139,3 +155,4 @@ Semua bukti perintah dicatat di `brand-store-app/VERIFY-LOG.md` blok tanggal 202
 5. Login sebagai `admin`, buat akun `branch_admin` per cabang.
 6. Verifikasi webhook gateway memakai kredensial asli di staging sebelum production.
 7. Jalankan smoke test dan cek `/health` dengan database, Redis, dan S3/MinIO hidup.
+8. Jadwalkan backup database dan uji restore di staging atau production.

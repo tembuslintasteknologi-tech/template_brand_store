@@ -7,6 +7,7 @@ import { authMiddleware, adminOnlyMiddleware } from '../middleware/auth.js';
 import { OrderSourceError } from '../services/branch/orderSourceService.js';
 import { createOrderWithItems } from '../services/order/orderCreateService.js';
 import { realtimeHub } from '../services/realtime/realtimeService.js';
+import { validateTransition } from '../services/orderStateMachine.js';
 import {
   PaginationError,
   buildCursorPage,
@@ -34,20 +35,26 @@ orderRoutes.post('/', authMiddleware, async (c) => {
       shippingAddress: parsed.data.shippingAddress,
     });
 
-    return c.json({
-      success: true,
-      data: {
-        orderId: created.orderId,
-        orderNumber: created.orderNumber,
-        totalAmount: created.totalAmount,
-        status: created.status,
-        fulfillmentSource: created.fulfillmentSource,
-        shipments: created.shipments,
+    return c.json(
+      {
+        success: true,
+        data: {
+          orderId: created.orderId,
+          orderNumber: created.orderNumber,
+          totalAmount: created.totalAmount,
+          status: created.status,
+          fulfillmentSource: created.fulfillmentSource,
+          shipments: created.shipments,
+        },
       },
-    }, 201);
+      201
+    );
   } catch (err: any) {
     if (err instanceof OrderSourceError) {
-      return c.json({ success: false, error: { code: err.code, message: err.message } }, err.status as any);
+      return c.json(
+        { success: false, error: { code: err.code, message: err.message } },
+        err.status as any
+      );
     }
     return c.json({ success: false, error: err.message }, 500);
   }
@@ -133,17 +140,46 @@ orderRoutes.patch('/admin/:id/status', authMiddleware, adminOnlyMiddleware, asyn
     const id = c.req.param('id');
     const { status, shippingDetails } = await c.req.json();
 
-    const [updated] = await db.update(orders).set({
-      status,
-      shippingDetails: shippingDetails || undefined,
-      updatedAt: new Date(),
-    }).where(eq(orders.id, id as any)).returning();
-
-    if (!updated) {
+    const [existing] = await db
+      .select()
+      .from(orders)
+      .where(eq(orders.id, id as any))
+      .limit(1);
+    if (!existing) {
       return c.json({ success: false, error: 'Order not found' }, 404);
     }
 
-    realtimeHub.broadcastOrderStatus(updated.id, status, shippingDetails?.trackingNumber ?? shippingDetails?.awb);
+    // ORD-003: status hanya boleh bergerak sesuai ORDER_TRANSITIONS.
+    const transition = validateTransition(existing.status, String(status ?? ''));
+    if (!transition.allowed) {
+      return c.json(
+        {
+          success: false,
+          error: {
+            code: 'INVALID_TRANSITION',
+            message: `Transisi status ${existing.status} -> ${status} tidak diizinkan`,
+            reason: transition.reason,
+          },
+        },
+        400
+      );
+    }
+
+    const [updated] = await db
+      .update(orders)
+      .set({
+        status,
+        shippingDetails: shippingDetails || undefined,
+        updatedAt: new Date(),
+      })
+      .where(eq(orders.id, id as any))
+      .returning();
+
+    realtimeHub.broadcastOrderStatus(
+      updated.id,
+      status,
+      shippingDetails?.trackingNumber ?? shippingDetails?.awb
+    );
 
     return c.json({ success: true, data: updated });
   } catch (err: any) {

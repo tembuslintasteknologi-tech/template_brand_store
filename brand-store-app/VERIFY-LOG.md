@@ -4133,4 +4133,38 @@ Daftar pesanan track.1798693346475@example.test -> ORD-1798693346699-936 dengan 
 Checkout cabang Bandung + alamat Bandung + override navigator.geolocation level halaman (-6.9218, 107.6071) -> koordinat terisi, opsi Tembus On-Demand p2p Rp 15.000, JNE Regular Rp 20.000, JNT Regular Rp 20.000, total Rp 164.000
 ```
 
-Batas yang tidak diklaim: izin geolocation asli peramban belum diuji (tool browser tidak menyediakan override izin; verifikasi ondemand memakai override `navigator.geolocation` level halaman), tantangan 2FA staf belum diuji live, status pembayaran lunas dan webhook Midtrans/Xendit asli belum diuji, tracking dengan kurir asli/API Tembus dan AWB nyata belum diuji (tracking sukses diuji dengan shipment dan AWB sintetis lewat endpoint admin dan stub lokal), viewport mobile belum diuji karena tool browser tidak punya emulasi viewport, Lighthouse tidak tersedia di OpenCode desktop. Pembersihan: proses API, Vite, stub, Redis sementara, dan PostgreSQL sementara dihentikan; direktori sementara `storefront-verify` dan `storefront-verify2` dihapus; port 3000, 5174, 55432, 56379, dan 59110 bebas. Bukti terstruktur di `docs/task-evidence/STORE-001.md`.
+Verifikasi putaran ketiga pada cluster sementara baru (data sintetis) memakai Playwright Chromium headless dengan viewport mobile 390x844 (deviceScaleFactor 3, `isMobile`, `hasTouch`), locale `id-ID`, dan izin geolocation diberikan lewat konteks Playwright (`permissions: ['geolocation']`, latitude -6.9218, longitude 107.6071):
+
+```text
+PASS login pelanggan via UI mobile :: mobile.1798696215682@example.test
+PASS mobile overflow beranda :: {"doc":390,"body":390,"win":390}
+PASS mobile overflow katalog :: {"doc":390,"body":390,"win":390}
+PASS mobile overflow detail produk :: {"doc":390,"body":390,"win":390}
+PASS mobile overflow keranjang kosong :: {"doc":390,"body":390,"win":390}
+PASS mobile overflow akun :: {"doc":390,"body":390,"win":390}
+PASS mobile overflow pesanan kosong :: {"doc":390,"body":390,"win":390}
+PASS mobile overflow lacak :: {"doc":390,"body":390,"win":390}
+PASS mobile overflow 404 :: {"doc":390,"body":390,"win":390}
+PASS tambah keranjang di mobile
+PASS geolocation asli Playwright mengisi koordinat :: Koordinat tujuan terisi (-6.9218, 107.6071). Pengiriman ondemand bisa dihitung bila cabang dalam radius layanan.
+PASS mobile overflow checkout :: {"doc":390,"body":390,"win":390}
+PASS opsi ondemand tampil setelah izin lokasi :: Tembus On-Demand p2p tembus_ondemand - estimasi same day Rp 15.000
+PASS checkout ondemand membuat order :: c347fd83-f654-4671-9209-b914a22acb71 Pesanan ORD-1798696222089-782
+PASS total ondemand Rp 164.000 :: Total tagihan Rp 164.000
+PASS mobile overflow pesanan baru :: {"doc":390,"body":390,"win":390}
+PASS keranjang kosong setelah checkout ondemand
+PASS pembayaran manual_bank dibuat dari UI mobile
+PASS mobile overflow pembayaran :: {"doc":390,"body":390,"win":390}
+PASS status lunas tampil setelah verifikasi manual
+PASS mobile overflow pesanan lunas :: {"doc":390,"body":390,"win":390}
+PASS mobile overflow daftar pesanan :: {"doc":390,"body":390,"win":390}
+PASS tracking sukses dari tautan pesanan :: STORE-AWB-1798696222626
+PASS mobile overflow lacak sukses :: {"doc":390,"body":390,"win":390}
+PASS tidak ada page error
+PASS tidak ada console error
+SUMMARY total=26 pass=26 fail=0
+```
+
+Catatan: percobaan awal putaran ketiga sempat gagal karena batas rate limit backend 100 request per 60 detik per IP (429 pada `POST /cart/items`), bukan bug storefront; setelah jendela rate limit lewat, seluruh 26 check lulus.
+
+Batas yang tidak diklaim: prompt izin geolocation interaktif peramban belum diuji (izin diberikan lewat konteks Playwright), tantangan 2FA staf belum diuji live, webhook Midtrans/Xendit/Tembus asli dan status `paid`/`delivered` dari provider belum diuji (status lunas diverifikasi lewat verifikasi manual bank oleh admin), tracking dengan kurir asli/API Tembus dan AWB nyata belum diuji (tracking sukses diuji dengan shipment dan AWB sintetis lewat endpoint admin dan stub lokal), audit Lighthouse belum dijalankan (tidak tersedia di OpenCode desktop dan binary tidak terpasang). Pembersihan: proses API, Vite, stub, Redis sementara, dan PostgreSQL sementara dihentikan; direktori sementara `storefront-verify`, `storefront-verify2`, dan `storefront-verify3` dihapus; port 3000, 5174, 55432, 56379, dan 59110 bebas. Bukti terstruktur di `docs/task-evidence/STORE-001.md`.

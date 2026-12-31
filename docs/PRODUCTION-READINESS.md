@@ -76,7 +76,8 @@ Catatan: `super_admin` adalah role baru. Akun dibuat lewat seed bila `SUPER_ADMI
 - Setelah checkout berhasil, storefront memanggil `DELETE /cart` karena backend menandai cart `converted` tanpa menghapus barisnya; tanpa ini keranjang lama muncul lagi dan ikut terbawa saat menambah produk berikutnya.
 - Bukti: `storefront` typecheck, lint, 27 test, dan build sukses; regresi `admin-console` 44 test sukses; backend 965 test lulus. Alur browser live dengan PostgreSQL 17 sementara, Redis, stub logistik lokal, API, dan Vite storefront lulus sampai pembuatan order dan pembayaran manual bank.
 - Verifikasi lanjutan: login staf ditolak di UI dengan sesi kosong; tracking sukses dengan AWB sintetis lewat endpoint admin dan stub lokal menampilkan "Paket dalam perjalanan" serta dua riwayat dan tertaut dari daftar pesanan; tombol lokasi ondemand dengan override `navigator.geolocation` level halaman menampilkan opsi Tembus On-Demand p2p Rp 15.000.
-- Batas: izin geolocation asli peramban, tantangan 2FA staf, webhook pembayaran provider asli, tracking dengan kurir/AWB nyata, dan viewport mobile belum diuji.
+- Putaran ketiga dengan Playwright Chromium headless (viewport mobile 390x844, izin geolocation diberikan lewat konteks): 26/26 check lulus, 0 console/page error, 14 layar tanpa overflow horizontal; checkout ondemand Rp 15.000 total Rp 164.000; pembayaran `manual_bank` diverifikasi admin menampilkan status "Sudah dibayar"; tracking sintetis tampil dari tautan pesanan.
+- Batas: prompt izin geolocation interaktif, tantangan 2FA staf, webhook pembayaran provider asli, tracking dengan kurir/AWB nyata, dan audit Lighthouse belum diuji.
 
 ### Pengerasan autentikasi dan sesi (PROD-002, 2026-12-31)
 
@@ -175,8 +176,12 @@ Semua bukti perintah dicatat di `brand-store-app/VERIFY-LOG.md` blok tanggal 202
   error state lacak paket, 404, dan keranjang kosong setelah checkout; lanjutan: login staf
   ditolak, tracking sukses dengan AWB sintetis (status `in_transit`, dua riwayat) tertaut dari
   daftar pesanan, dan opsi ondemand Rp 15.000 lewat tombol lokasi dengan mock geolocation level
-  halaman. Batas: izin geolocation asli, tantangan 2FA staf, webhook provider asli, tracking
-  kurir/AWB nyata, dan viewport mobile belum diuji.
+  halaman; putaran ketiga Playwright Chromium headless viewport mobile 390x844 dengan izin
+  geolocation lewat konteks 26/26 check lulus, 0 console/page error, 14 layar tanpa overflow
+  horizontal, ondemand Rp 15.000 total Rp 164.000, status "Sudah dibayar" setelah verifikasi
+  `manual_bank` oleh admin, dan tracking sintetis tampil. Batas: prompt izin geolocation
+  interaktif, tantangan 2FA staf, webhook provider asli, tracking kurir/AWB nyata, dan audit
+  Lighthouse belum diuji.
 - Live DB/API 2026-12-31: PostgreSQL 17 sementara port 55433 (23 migrasi, seed admin dan super_admin),
   Redis, S3Mock, API port 3187; `/health` database, redis, dan storage up; smoke test 35/35 lulus
   (auth, refresh/logout, lockout, role guard, produk, promo, order, state machine order, dashboard,

@@ -1,6 +1,6 @@
 # STORE-001: Storefront pelanggan TEMBUS
 
-Status: COMPLETE (lokal; verifikasi provider pembayaran asli, izin geolocation asli, tantangan 2FA staf, dan viewport mobile tetap gap yang dicatat)
+Status: COMPLETE (lokal; verifikasi webhook pembayaran provider asli, tantangan 2FA staf, tracking kurir/AWB nyata, dan audit Lighthouse tetap gap yang dicatat)
 Tanggal: 2026-12-31
 
 ## Ringkasan
@@ -14,6 +14,7 @@ Tanggal: 2026-12-31
 - `favicon.svg` ditambahkan dan dirujuk dari `index.html`; tab baru tidak lagi mencatat error 404 favicon.
 - Regresi: `admin-console` tidak berubah dan seluruh pemeriksaan lulus; `brand-store-app` tidak diubah dan suite 965 test lulus.
 - Verifikasi lanjutan 2026-12-31 di cluster sementara baru: login staf di halaman `/masuk` ditolak dengan pesan "Akun ini bukan akun pelanggan. Staf dapat masuk lewat TEMBUS Console." dan sesi `localStorage` tetap kosong. Shipment sintetis dibuat lewat `POST /logistics/admin/shipments` (provider `tembus_aggregator`, service `JNE_REG`) dengan stub logistik lokal, menghasilkan AWB `STORE-AWB-1798693346811`; halaman `/lacak?awb=...` menampilkan status "Paket dalam perjalanan", asal Bandung, tujuan Jakarta, dan dua riwayat perjalanan tanpa console error, dan daftar pesanan pelanggan menautkan "Lacak paket" ke halaman tersebut. Tombol "Pakai lokasi saya untuk ongkir ondemand" diuji dengan override `navigator.geolocation` level halaman (bukan izin peramban asli); dengan koordinat Bandung, API mengembalikan opsi Tembus On-Demand p2p Rp 15.000 di samping JNE/JNT Regular Rp 20.000 dan total Rp 164.000.
+- Verifikasi putaran ketiga 2026-12-31 memakai Playwright (Chromium headless) pada viewport mobile 390x844 (deviceScaleFactor 3, `isMobile`, `hasTouch`, locale `id-ID`) dengan izin geolocation diberikan lewat konteks Playwright (`permissions: ['geolocation']`, koordinat -6.9218, 107.6071) dan data sintetis di cluster sementara baru. Hasil: 26/26 check lulus, 0 console error, 0 page error. Login pelanggan lewat UI; 14 layar diperiksa tanpa overflow horizontal (`documentElement.scrollWidth` dan `body.scrollWidth` = 390 = `window.innerWidth`): beranda, katalog, detail produk, keranjang kosong, akun, pesanan kosong, lacak, 404, checkout, pesanan baru, pembayaran, pesanan lunas, daftar pesanan, lacak sukses. Tambah keranjang, checkout alamat dan cabang Bandung, tombol lokasi mengisi koordinat "(-6.9218, 107.6071)", opsi Tembus On-Demand p2p terpilih dengan Rp 15.000, order `c347fd83-f654-4671-9209-b914a22acb71` / `ORD-1798696222089-782` total Rp 164.000, keranjang kosong setelah checkout, pembayaran `manual_bank` membuat instruksi BCA, admin memverifikasi lewat `POST /payments/admin/verify-manual` (`approved: true`), lalu halaman pembayaran menampilkan "Pembayaran pesanan ini sudah diterima." dengan status "Sudah dibayar" dan "Pembayaran berhasil". Shipment agregator sintetis lewat stub menghasilkan AWB `STORE-AWB-1798696222626`; tautan "Lacak paket" di daftar pesanan membuka `/lacak?awb=...` yang menampilkan AWB, "Paket dalam perjalanan", dan "Riwayat perjalanan".
 
 ## Cross-Layer Impact Map
 
@@ -54,12 +55,13 @@ rollout_order: (1) pastikan API berjalan dengan database, Redis, dan seed katalo
 | Tidak ada console error di tab baru halaman pesanan | VERIFIED | `browser.console level=error` kosong; `GET /favicon.svg` 200 |
 | Login staf di storefront ditolak dan sesi tidak tersimpan | VERIFIED | Browser live `/masuk` dengan akun admin uji: alert "Akun ini bukan akun pelanggan. Staf dapat masuk lewat TEMBUS Console.", URL tetap `/masuk`, `localStorage.getItem('tembus.store.session')` null |
 | Tracking sukses di UI dengan shipment dan AWB sintetis | VERIFIED | `POST /logistics/admin/shipments` (provider `tembus_aggregator`, service `JNE_REG`) lewat stub lokal menghasilkan `STORE-AWB-1798693346811`; `GET /logistics/track/...` `in_transit` dengan 2 riwayat; halaman `/lacak?awb=...` menampilkan "Paket dalam perjalanan" dan "Riwayat perjalanan" tanpa console error; tautan "Lacak paket" di daftar pesanan membuka URL yang sama |
-| Kuotasi ondemand lewat tombol lokasi di UI | PARTIAL | Browser live dengan override `navigator.geolocation` level halaman (latitude -6.9218, longitude 107.6071): teks koordinat terisi, opsi Tembus On-Demand p2p Rp 15.000, JNE/JNT Regular Rp 20.000, total Rp 164.000. Izin geolocation asli peramban belum diuji karena tool browser tidak menyediakan override izin |
-| Status pembayaran lunas dan webhook Midtrans/Xendit asli | NOT_RUN | Butuh kredensial provider asli dan staging; order uji memakai `manual_bank` dan tetap pending |
+| Kuotasi ondemand lewat tombol lokasi di UI | VERIFIED | Putaran ketiga: Playwright Chromium headless dengan izin geolocation diberikan lewat konteks (latitude -6.9218, longitude 107.6071) di viewport 390x844: tombol "Pakai lokasi saya untuk ongkir ondemand" menampilkan "Koordinat tujuan terisi (-6.9218, 107.6071)...", "Cek ongkos kirim" menampilkan opsi Tembus On-Demand p2p tembus_ondemand estimasi same day Rp 15.000 yang terpilih, order total Rp 164.000 dibuat. Prompt izin interaktif peramban tidak diuji; izin diberikan lewat Playwright |
+| Status pembayaran lunas setelah verifikasi manual bank oleh admin | VERIFIED | Putaran ketiga: `POST /api/v1/payments/admin/verify-manual` dengan `approved: true` untuk order `c347fd83-f654-4671-9209-b914a22acb71`, reload halaman pembayaran menampilkan "Pembayaran pesanan ini sudah diterima." serta status "Sudah dibayar" dan "Pembayaran berhasil" |
+| Webhook Midtrans/Xendit/Tembus asli dan status paid/delivered dari provider | NOT_RUN | Butuh kredensial provider asli dan staging; verifikasi pembayaran memakai `manual_bank` dan verifikasi admin lokal |
 | Tracking dengan kurir asli/API Tembus dan AWB nyata | NOT_RUN | Verifikasi tracking memakai shipment sintetis dan stub logistik lokal; belum ada order berbayar dengan AWB dari provider asli |
 | Tantangan 2FA staf di UI storefront | NOT_RUN | Akun admin uji tidak memicu tantangan 2FA; logika tantangan tidak menyimpan sesi ditinjau di kode dan unit test |
-| Tampilan viewport mobile | NOT_RUN | Tool browser OpenCode tidak menyediakan emulasi viewport; stylesheet memakai kelas responsif Tailwind tetapi belum diukur di 390px |
-| Audit aksesibilitas otomatis (Lighthouse) | NOT_RUN | `browser.lighthouse` mengembalikan `browser.unsupported` di OpenCode desktop |
+| Tampilan viewport mobile dan alur E2E mobile | VERIFIED | Putaran ketiga: Playwright Chromium headless viewport 390x844 (deviceScaleFactor 3, `isMobile`, `hasTouch`), 26/26 check lulus, 0 console error, 0 page error; 14 layar tanpa overflow horizontal (`scrollWidth` dokumen dan body = 390 = `innerWidth`); alur login, tambah keranjang, checkout ondemand, pembayaran, status lunas, dan tracking berjalan di viewport mobile |
+| Audit aksesibilitas otomatis (Lighthouse) | NOT_RUN | `browser.lighthouse` mengembalikan `browser.unsupported` di OpenCode desktop dan binary `lighthouse` tidak terpasang |
 | Versi dan klausul OWASP ASVS/WCAG terbaru | UNVERIFIED | Tidak ada verifikasi daring pada sesi ini |
 
 ## Verifikasi
@@ -124,14 +126,52 @@ Daftar pesanan track.1798693346475@example.test -> ORD-1798693346699-936 dengan 
 Checkout cabang Bandung + alamat Bandung + override navigator.geolocation level halaman (-6.9218, 107.6071) -> koordinat terisi, opsi Tembus On-Demand p2p Rp 15.000, JNE Regular Rp 20.000, JNT Regular Rp 20.000, total Rp 164.000
 ```
 
-Pembersihan: proses API, Vite, stub logistik, Redis sementara, dan PostgreSQL sementara dihentikan; direktori sementara `C:\Users\yogis\AppData\Local\Temp\opencode\storefront-verify` dan `storefront-verify2` dihapus; port 3000, 5174, 55432, 56379, dan 59110 bebas.
+Putaran ketiga (Playwright Chromium headless, viewport 390x844, izin geolocation lewat konteks, cluster sementara baru, data sintetis):
+
+```powershell
+node "$env:TEMP\opencode\storefront-verify3\verify-storefront.mjs"
+```
+
+```text
+PASS login pelanggan via UI mobile :: mobile.1798696215682@example.test
+PASS mobile overflow beranda :: {"doc":390,"body":390,"win":390}
+PASS mobile overflow katalog :: {"doc":390,"body":390,"win":390}
+PASS mobile overflow detail produk :: {"doc":390,"body":390,"win":390}
+PASS mobile overflow keranjang kosong :: {"doc":390,"body":390,"win":390}
+PASS mobile overflow akun :: {"doc":390,"body":390,"win":390}
+PASS mobile overflow pesanan kosong :: {"doc":390,"body":390,"win":390}
+PASS mobile overflow lacak :: {"doc":390,"body":390,"win":390}
+PASS mobile overflow 404 :: {"doc":390,"body":390,"win":390}
+PASS tambah keranjang di mobile
+PASS geolocation asli Playwright mengisi koordinat :: Koordinat tujuan terisi (-6.9218, 107.6071). Pengiriman ondemand bisa dihitung bila cabang dalam radius layanan.
+PASS mobile overflow checkout :: {"doc":390,"body":390,"win":390}
+PASS opsi ondemand tampil setelah izin lokasi :: Tembus On-Demand p2p tembus_ondemand - estimasi same day Rp 15.000
+PASS checkout ondemand membuat order :: c347fd83-f654-4671-9209-b914a22acb71 Pesanan ORD-1798696222089-782
+PASS total ondemand Rp 164.000 :: Total tagihan Rp 164.000
+PASS mobile overflow pesanan baru :: {"doc":390,"body":390,"win":390}
+PASS keranjang kosong setelah checkout ondemand
+PASS pembayaran manual_bank dibuat dari UI mobile
+PASS mobile overflow pembayaran :: {"doc":390,"body":390,"win":390}
+PASS status lunas tampil setelah verifikasi manual
+PASS mobile overflow pesanan lunas :: {"doc":390,"body":390,"win":390}
+PASS mobile overflow daftar pesanan :: {"doc":390,"body":390,"win":390}
+PASS tracking sukses dari tautan pesanan :: STORE-AWB-1798696222626
+PASS mobile overflow lacak sukses :: {"doc":390,"body":390,"win":390}
+PASS tidak ada page error
+PASS tidak ada console error
+SUMMARY total=26 pass=26 fail=0
+```
+
+Catatan putaran ketiga: percobaan sebelumnya gagal karena batas rate limit backend 100 request per 60 detik per IP (respons 429 pada `POST /cart/items`), bukan karena bug storefront; setelah jendela rate limit lewat, skrip dijalankan ulang dan seluruh 26 check lulus.
+
+Pembersihan: proses API, Vite, stub logistik, Redis sementara, dan PostgreSQL sementara dihentikan; direktori sementara `C:\Users\yogis\AppData\Local\Temp\opencode\storefront-verify`, `storefront-verify2`, dan `storefront-verify3` dihapus; port 3000, 5174, 55432, 56379, dan 59110 bebas.
 
 ## Batas dan tindak lanjut
 
-- Kuotasi ondemand via tombol lokasi diuji di browser dengan override `navigator.geolocation` level halaman; izin geolocation asli peramban tidak dapat dipicu karena tool browser tidak menyediakan override izin. Respons API dan tampilan opsi Tembus On-Demand sudah terverifikasi.
-- Pembayaran manual bank berhenti di status pending. Penyelesaian pembayaran dan webhook Midtrans/Xendit asli memerlukan kredensial provider dan staging milik owner.
+- Kuotasi ondemand via tombol lokasi diuji di Chromium headless Playwright dengan izin geolocation diberikan lewat konteks (bukan prompt izin interaktif peramban). Respons API, opsi Tembus On-Demand, dan total ondemand sudah terverifikasi.
+- Pembayaran manual bank sampai status lunas terverifikasi lewat verifikasi admin lokal (`POST /payments/admin/verify-manual`). Webhook Midtrans/Xendit/Tembus asli dan status `paid`/`delivered` dari provider memerlukan kredensial provider dan staging milik owner.
 - Tracking sukses di UI terverifikasi dengan shipment dan AWB sintetis lewat endpoint admin serta stub logistik lokal (status `in_transit`, dua riwayat). Tracking dengan kurir asli/API Tembus dan AWB nyata belum diuji.
 - Login staf ditolak di UI sudah diverifikasi. Tantangan 2FA staf belum diuji live karena akun uji tidak memicu 2FA.
-- Viewport mobile dan audit Lighthouse belum diuji karena keterbatasan tool browser OpenCode desktop.
+- Viewport mobile 390x844 sudah diuji dengan Playwright Chromium headless (14 layar tanpa overflow horizontal dan alur E2E mobile lulus). Audit Lighthouse belum dijalankan karena `browser.lighthouse` mengembalikan `browser.unsupported` dan binary `lighthouse` tidak terpasang.
 - Backend belum membersihkan baris keranjang saat menandai `converted`; storefront menutupinya dengan `DELETE /cart`. Perbaikan permanen di backend dapat menjadi tugas terpisah bila diinginkan.
 - Ukuran file: `CheckoutPage.tsx` 455 baris, `ProductPage.tsx` 392 baris, dan `OrderPaymentPage.tsx` 382 baris. Ketiganya dipertahankan sebagai satu komponen halaman yang kohesif karena state alur checkout, galeri/ulasan, dan polling pembayaran saling bergantung; pemecahan menjadi subkomponen dicatat sebagai follow-up bila file tumbuh lagi.

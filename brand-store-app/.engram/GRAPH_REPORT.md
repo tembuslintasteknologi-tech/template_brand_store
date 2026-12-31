@@ -1,14 +1,14 @@
 # Graph Report - .  (2026-12-31)
 
 ## Corpus Check
-- 269 files · ~219,843 words
+- 269 files · ~220,120 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 2225 nodes · 5377 edges · 94 communities detected
+- 2226 nodes · 5379 edges · 94 communities detected
 - Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS
 - Token cost: 0 input · 0 output
-- Edge kinds: contains: 1773 · imports: 1531 · calls: 816 · imports_from: 600 · MODIFIES: 238 · ON_BRANCH: 129 · method: 106 · references: 89 · PARENT_OF: 67 · inherits: 15 · implements: 5 · cites: 4 · re_exports: 4
+- Edge kinds: contains: 1773 · imports: 1531 · calls: 816 · imports_from: 600 · MODIFIES: 238 · ON_BRANCH: 130 · method: 106 · references: 89 · PARENT_OF: 68 · inherits: 15 · implements: 5 · cites: 4 · re_exports: 4
 
 
 ## Input Scope
@@ -19,7 +19,7 @@
 - Recommendation: Use --scope all or graphify.yaml inputs.corpus for a knowledge-base folder.
 
 ## Graph Freshness
-- Built from Git commit: `ef8e6f5`
+- Built from Git commit: `0e6760a`
 - Compare this hash to `git rev-parse HEAD` before trusting freshness-sensitive graph output.
 ## God Nodes (most connected - your core abstractions)
 1. `db` - 57 edges
@@ -77,7 +77,7 @@ Nodes (54): referralCodes, referrals, AdminReferralView, assertQualifyingOrder()
 
 ### Community 7 - "Community 7"
 Cohesion: 0.08
-Nodes (59): backup/pre-secret-clean-main, backup/pre-secret-clean-recovery, main, rescue-recovered-15020f0, restore-recovered-files, sanitized-main, 020d2b2 docs(checklist): audit status Phase 3 Advanced, 4 baris partial jadi [~] dan rekap dihitung ulang, 0bc44bb feat(BR-013): dashboard cabang (+51 more)
+Nodes (60): backup/pre-secret-clean-main, backup/pre-secret-clean-recovery, main, rescue-recovered-15020f0, restore-recovered-files, sanitized-main, 020d2b2 docs(checklist): audit status Phase 3 Advanced, 4 baris partial jadi [~] dan rekap dihitung ulang, 0bc44bb feat(BR-013): dashboard cabang (+52 more)
 
 ### Community 8 - "Community 8"
 Cohesion: 0.08
@@ -441,7 +441,7 @@ Nodes (2): admin_permission_grants, users
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `db` connect `Community 37` to `Community 75`, `Community 42`, `Community 36`, `Community 58`, `Community 78`, `Community 62`, `Community 3`, `Community 10`, `Community 12`, `Community 52`, `Community 8`, `Community 22`, `Community 17`, `Community 27`, `Community 26`, `Community 28`, `Community 29`, `Community 11`, `Community 24`, `Community 1`, `Community 13`, `Community 35`, `Community 56`, `Community 5`, `Community 34`, `Community 71`, `Community 45`, `Community 39`, `Community 4`, `Community 43`, `Community 14`, `Community 6`, `Community 9`, `Community 55`, `Community 0`, `Community 2`, `Community 31`, `Community 38`?**
-  _High betweenness centrality (0.073) - this node is a cross-community bridge._
+  _High betweenness centrality (0.072) - this node is a cross-community bridge._
 - **Why does `authMiddleware()` connect `Community 15` to `Community 42`, `Community 58`, `Community 10`, `Community 36`, `Community 27`, `Community 28`, `Community 47`, `Community 55`, `Community 11`, `Community 1`, `Community 35`, `Community 51`, `Community 56`, `Community 5`, `Community 34`, `Community 37`, `Community 13`, `Community 4`, `Community 0`, `Community 6`, `Community 9`, `Community 2`, `Community 16`, `Community 31`, `Community 33`?**
   _High betweenness centrality (0.013) - this node is a cross-community bridge._
 - **Why does `TembusOnDemandProvider` connect `Community 48` to `Community 3`, `Community 25`?**

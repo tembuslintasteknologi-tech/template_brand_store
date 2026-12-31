@@ -238,6 +238,7 @@
       "src/tests/security.test.ts",
       "src/tests/seedBranches.test.ts",
       "src/tests/seo.test.ts",
+      "src/tests/setup-env.mjs",
       "src/tests/shippingOptions.test.ts",
       "src/tests/shippingSubsidy.test.ts",
       "src/tests/sms.test.ts",
@@ -276,8 +277,8 @@
     "image": [],
     "video": []
   },
-  "total_files": 268,
-  "total_words": 219218,
+  "total_files": 269,
+  "total_words": 219716,
   "needs_graph": true,
   "warning": null,
   "skipped_sensitive": [
@@ -292,7 +293,7 @@
   "graphifyignore_patterns": 0,
   "git": {
     "source_owner": "git",
-    "source_hash": "8656b16b8bd719984e0ded0b69017e4d39922408",
+    "source_hash": "86f882a45ee431243b87ae26fbb02baec85f925c",
     "branches": [
       "main"
     ],
@@ -305,10 +306,10 @@
     "source": "default-auto",
     "root": ".",
     "git_root": "..",
-    "head": "8656b16b8bd719984e0ded0b69017e4d39922408",
-    "candidate_count": 775,
-    "included_count": 268,
-    "excluded_untracked_count": 1,
+    "head": "86f882a45ee431243b87ae26fbb02baec85f925c",
+    "candidate_count": 783,
+    "included_count": 269,
+    "excluded_untracked_count": 0,
     "excluded_ignored_count": 27131,
     "excluded_sensitive_count": 7,
     "missing_committed_count": 0,

@@ -44,8 +44,7 @@ Halaman awal ditentukan scope yang diberikan server, bukan URL tetap. Akun tanpa
 
 ## Yang belum ada
 
-- Storefront customer.
-- CRUD produk, pesanan, dan kurir.
+- CRUD produk, pesanan, dan kurir. Storefront pelanggan ada di folder terpisah `storefront/`.
 - Editor izin dan manajemen pengguna.
 - Ekspor CSV atau PDF.
 - Dark mode. Console sengaja satu tema supaya warna brand nanti cukup mengganti token.

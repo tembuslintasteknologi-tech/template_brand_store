@@ -1,0 +1,106 @@
+@import 'tailwindcss';
+
+/*
+ * Token storefront customer. Dipisah dari token console supaya halaman belanja terasa hangat
+ * dan ramah, tetapi tetap memakai kontras tinggi yang sama. Brand rollout cukup mengganti
+ * variabel di sini, tidak ada komponen yang menulis warna langsung.
+ */
+@theme {
+  --color-canvas: #f6f4ee;
+  --color-surface: #ffffff;
+  --color-sunken: #ece8df;
+  --color-ink: #16181c;
+  --color-ink-soft: #42474e;
+  --color-muted: #5c626b;
+  --color-line: #e0dcd2;
+  --color-line-strong: #7c776d;
+
+  --color-accent: #1f4f5f;
+  --color-accent-hover: #163c49;
+  --color-accent-soft: #e2eef1;
+  --color-accent-ink: #ffffff;
+
+  --color-good: #17603c;
+  --color-good-soft: #e5f1ea;
+  --color-warn: #7a4f00;
+  --color-warn-soft: #f6ecd8;
+  --color-bad: #9f2b1e;
+  --color-bad-soft: #f7e5e2;
+  --color-sale: #a03a12;
+  --color-sale-soft: #fbe9df;
+
+  --radius-card: 0.75rem;
+  --radius-control: 0.5rem;
+
+  --font-sans:
+    'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    background-color: var(--color-accent-soft);
+    color: var(--color-ink);
+  }
+}
+
+@layer utilities {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .skip-link {
+    position: absolute;
+    left: -9999px;
+    top: 0.5rem;
+    z-index: 50;
+    padding: 0.75rem 1rem;
+    background-color: var(--color-accent);
+    color: var(--color-accent-ink);
+    border-radius: var(--radius-control);
+  }
+
+  .skip-link:focus {
+    left: 0.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

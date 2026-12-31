@@ -18,7 +18,7 @@ A production-grade, secure single-brand e-commerce backend API built with **Hono
 ## Project Structure
 
 ```text
-brand-store-app/
+brand-store-app/       # Backend API (Hono + TypeScript + Drizzle + PostgreSQL)
 ├── src/
 │   ├── config/          # Centralized configuration (unifiedConfig.ts)
 │   ├── db/              # Drizzle ORM schemas (schema.ts, promosSchema.ts)
@@ -27,9 +27,15 @@ brand-store-app/
 │   ├── types/           # Hono context augmentations
 │   ├── validators/      # Zod input validation schemas
 │   └── index.ts         # App entry point & security headers
-├── package.json
-└── tsconfig.json
+admin-console/         # TEMBUS Console untuk admin pusat dan cabang (Vite + React 19)
+storefront/            # Storefront pelanggan (Vite + React 19, port 5174)
+docs/                  # Kesiapan produksi dan bukti tugas
 ```
+
+### Aplikasi UI
+
+- `admin-console/`: console operasional admin pusat dan cabang, dev di `http://localhost:5173`.
+- `storefront/`: toko pelanggan untuk katalog, keranjang, checkout, pembayaran, pesanan, dan lacak paket, dev di `http://localhost:5174`. Lihat `storefront/README.md`.
 
 ---
 

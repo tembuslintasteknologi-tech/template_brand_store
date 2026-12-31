@@ -1,7 +1,7 @@
 # TEMBUS Production Readiness
 
 Tanggal: 2026-12-30, diperbarui 2026-12-31
-Status: implementasi inti, pengerasan autentikasi, verifikasi live DB/API, verifikasi browser, smoke test 61/61 (default 50/50) dengan storage hidup, load test k6 smoke lokal dengan Redis nyata, keamanan IP klien berbasis `TRUST_PROXY`, dan restore database end-to-end selesai. Gate rilis tersisa adalah input owner: secret produksi, kredensial provider asli untuk webhook staging, load test 10.000 VU di staging, jadwal backup, S3/MinIO produksi, serta pengisian `TRUST_PROXY` dengan IP/CIDR reverse proxy produksi dan memastikan proxy menimpa `X-Forwarded-For`.
+Status: implementasi inti, pengerasan autentikasi, storefront pelanggan, verifikasi live DB/API, verifikasi browser, smoke test 61/61 (default 50/50) dengan storage hidup, load test k6 smoke lokal dengan Redis nyata, keamanan IP klien berbasis `TRUST_PROXY`, dan restore database end-to-end selesai. Gate rilis tersisa adalah input owner: secret produksi, kredensial provider asli untuk webhook staging, load test 10.000 VU di staging, jadwal backup, S3/MinIO produksi, serta pengisian `TRUST_PROXY` dengan IP/CIDR reverse proxy produksi dan memastikan proxy menimpa `X-Forwarded-For`.
 
 ## Tujuan
 
@@ -66,6 +66,16 @@ Catatan: `super_admin` adalah role baru. Akun dibuat lewat seed bila `SUPER_ADMI
   - `/branch-accounts` untuk admin pusat dengan scope `users.manage`.
   - `/payment-gateway` hanya untuk `super_admin`.
 - Halaman baru memakai komponen dan pola yang sudah ada, termasuk state loading, kosong, dan error.
+
+### Storefront pelanggan (STORE-001, 2026-12-31)
+
+- Aplikasi baru `storefront/` (Vite + React 19 + TypeScript + TanStack Query + React Router 7 + Tailwind v4) memakai API yang sudah ada tanpa mengubah backend.
+- Halaman: beranda, katalog dan pencarian, detail produk dengan wishlist dan ketersediaan cabang, keranjang, checkout dengan pilihan cabang dan ongkir, pembayaran dengan instruksi manual bank/VA/URL dan polling status, pesanan, lacak paket, akun, masuk, daftar, halaman slug, dan 404.
+- Login hanya untuk role `customer`; akun staf ditolak dengan arahan ke TEMBUS Console; tantangan 2FA tidak menyimpan sesi.
+- Klien HTTP memakai CSRF double-submit, Bearer token, dan refresh single-flight saat 401.
+- Setelah checkout berhasil, storefront memanggil `DELETE /cart` karena backend menandai cart `converted` tanpa menghapus barisnya; tanpa ini keranjang lama muncul lagi dan ikut terbawa saat menambah produk berikutnya.
+- Bukti: `storefront` typecheck, lint, 27 test, dan build sukses; regresi `admin-console` 44 test sukses; backend 965 test lulus. Alur browser live dengan PostgreSQL 17 sementara, Redis, stub logistik lokal, API, dan Vite storefront lulus sampai pembuatan order dan pembayaran manual bank.
+- Batas: kuotasi ondemand via geolocation, webhook pembayaran provider asli, tracking sukses dengan AWB nyata, dan viewport mobile belum diuji.
 
 ### Pengerasan autentikasi dan sesi (PROD-002, 2026-12-31)
 
@@ -158,6 +168,11 @@ Semua bukti perintah dicatat di `brand-store-app/VERIFY-LOG.md` blok tanggal 202
   965 pass/0 fail (PROD-005; sebelumnya 961).
 - Console 2026-12-31: `npm run typecheck`, `npm run lint`, `npm test` 44 pass/0 fail, `npm run build`
   exit 0.
+- Storefront 2026-12-31: `npm run typecheck`, `npm run lint`, `npm test` 27 pass/0 fail, `npm run build`
+  exit 0; live browser alur daftar/login, katalog, detail produk, wishlist, keranjang, checkout
+  dengan cabang Bandung dan ongkir stub, order Rp 169.000, pembayaran manual bank, daftar pesanan,
+  error state lacak paket, 404, dan keranjang kosong setelah checkout. Batas: ondemand via
+  geolocation, webhook provider asli, tracking sukses, dan viewport mobile belum diuji.
 - Live DB/API 2026-12-31: PostgreSQL 17 sementara port 55433 (23 migrasi, seed admin dan super_admin),
   Redis, S3Mock, API port 3187; `/health` database, redis, dan storage up; smoke test 35/35 lulus
   (auth, refresh/logout, lockout, role guard, produk, promo, order, state machine order, dashboard,

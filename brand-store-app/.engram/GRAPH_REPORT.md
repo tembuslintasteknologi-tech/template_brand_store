@@ -1,25 +1,25 @@
 # Graph Report - .  (2026-12-31)
 
 ## Corpus Check
-- 268 files · ~219,218 words
+- 269 files · ~219,716 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 2222 nodes · 5373 edges · 94 communities detected
+- 2224 nodes · 5375 edges · 94 communities detected
 - Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS
 - Token cost: 0 input · 0 output
-- Edge kinds: contains: 1773 · imports: 1531 · calls: 816 · imports_from: 600 · MODIFIES: 238 · ON_BRANCH: 127 · method: 106 · references: 89 · PARENT_OF: 65 · inherits: 15 · implements: 5 · cites: 4 · re_exports: 4
+- Edge kinds: contains: 1773 · imports: 1531 · calls: 816 · imports_from: 600 · MODIFIES: 238 · ON_BRANCH: 128 · method: 106 · references: 89 · PARENT_OF: 66 · inherits: 15 · implements: 5 · cites: 4 · re_exports: 4
 
 
 ## Input Scope
 - Requested: auto
 - Resolved: committed (source: default-auto)
-- Included files: 268 · Candidates: 775
-- Excluded: 1 untracked · 27131 ignored · 7 sensitive · 0 missing committed
+- Included files: 269 · Candidates: 783
+- Excluded: 0 untracked · 27131 ignored · 7 sensitive · 0 missing committed
 - Recommendation: Use --scope all or graphify.yaml inputs.corpus for a knowledge-base folder.
 
 ## Graph Freshness
-- Built from Git commit: `8656b16`
+- Built from Git commit: `86f882a`
 - Compare this hash to `git rev-parse HEAD` before trusting freshness-sensitive graph output.
 ## God Nodes (most connected - your core abstractions)
 1. `db` - 57 edges
@@ -77,7 +77,7 @@ Nodes (54): referralCodes, referrals, AdminReferralView, assertQualifyingOrder()
 
 ### Community 7 - "Community 7"
 Cohesion: 0.08
-Nodes (57): backup/pre-secret-clean-main, backup/pre-secret-clean-recovery, main, rescue-recovered-15020f0, restore-recovered-files, sanitized-main, 020d2b2 docs(checklist): audit status Phase 3 Advanced, 4 baris partial jadi [~] dan rekap dihitung ulang, 0bc44bb feat(BR-013): dashboard cabang (+49 more)
+Nodes (58): backup/pre-secret-clean-main, backup/pre-secret-clean-recovery, main, rescue-recovered-15020f0, restore-recovered-files, sanitized-main, 020d2b2 docs(checklist): audit status Phase 3 Advanced, 4 baris partial jadi [~] dan rekap dihitung ulang, 0bc44bb feat(BR-013): dashboard cabang (+50 more)
 
 ### Community 8 - "Community 8"
 Cohesion: 0.08

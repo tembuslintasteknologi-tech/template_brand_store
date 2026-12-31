@@ -4072,3 +4072,54 @@ k6 run -e BASE_URL=http://127.0.0.1:3187 loadtest/k6-smoke.js
 ```
 
 Pembersihan: proses API dihentikan, PostgreSQL sementara dihentikan, container Redis/S3Mock uji dihapus, direktori sementara dihapus; port 3187, 55433, 56379, 59000, dan 59100 bebas. Batas: `TRUST_PROXY` produksi dan verifikasi proxy asli tetap gate owner; k6 load 10.000 VU dan webhook provider asli belum dijalankan. Bukti terstruktur di `docs/task-evidence/PROD-005.md`.
+
+## 2026-12-31 STORE-001: storefront pelanggan
+
+Storefront baru di `storefront/`, backend tidak diubah. Verifikasi lokal memakai PostgreSQL 17 sementara `127.0.0.1:55432` database `brand_store` (23 migrasi, seed admin dan katalog demo), Redis `127.0.0.1:56379`, stub logistik lokal `127.0.0.1:59110`, API `bun run src/index.ts` port 3000, dan Vite storefront port 5174. Semua akun, order, dan pembayaran uji adalah data sintetis di cluster sementara, bukan data produksi.
+
+```powershell
+cd storefront
+npm run typecheck
+# tsc --noEmit exit 0
+npm run lint
+# eslint src tests vite.config.ts exit 0
+npm test
+# tests 27, pass 27, fail 0
+npm run build
+# dist/index.html 0.64 kB, assets/index-C0WPLJRh.css 24.56 kB,
+# assets/index-CKU0WLwp.js 376.52 kB, built exit 0
+
+cd ..\admin-console
+npm run typecheck
+# tsc --noEmit exit 0
+npm run lint
+# eslint exit 0
+npm test
+# tests 44, pass 44, fail 0
+npm run build
+# assets/index-CTKYxg2t.css 26.10 kB, assets/index-BFoAyUyP.js 399.87 kB, built exit 0
+
+cd ..\brand-store-app
+npm test
+# tests 965, suites 80, pass 965, fail 0
+```
+
+Live browser dengan storefront `http://localhost:5174` dan API `http://localhost:3000`:
+
+```text
+POST /api/v1/auth/register -> 201, redirect /masuk dengan email terisi dan pesan pendaftaran berhasil
+POST /api/v1/auth/login -> 200, sesi pelanggan tersimpan, header menampilkan nama pelanggan
+Katalog: produk demo seed tampil; pencarian tanpa hasil menampilkan state kosong "Produk tidak ditemukan"
+Detail produk: harga Rp 149.000, stok tersedia, wishlist tersimpan lalu terhapus dari halaman akun
+Keranjang: tambah 1 item, ubah jumlah tersedia, kosongkan keranjang menampilkan state kosong
+Checkout: alamat Bandung, pilih TEMBUS Cabang Bandung stok 12, stub aggregator mengembalikan JNE Regular Rp 20.000
+POST /api/v1/checkout -> 201, redirect /pesanan/<orderId>, total tagihan Rp 169.000
+POST /api/v1/payments/create (manual_bank) -> instruksi BCA 1234567890 a.n. PT TEMBUS LINTAS TEKNOLOGI, status pending
+Daftar pesanan: ORD-1798692221200-374 tampil dengan total Rp 169.000 dan layanan JNE Regular
+Lacak paket palsu TIDAKADA123 -> state error "Data resi gagal dimuat" dari API 404
+Halaman tidak dikenal -> 404 "Halaman tidak ditemukan"
+Checkout kedua setelah perbaikan: network DELETE /api/v1/cart -> 200, GET /api/v1/cart -> kosong, header "Keranjang" tanpa hitungan
+Tab baru halaman pesanan: tidak ada console error; /favicon.svg -> 200
+```
+
+Batas yang tidak diklaim: kuotasi ondemand via tombol geolocation belum dijalankan di browser (tool browser tidak menyediakan override geolocation; kuotasi 3PL diuji lewat stub lokal), status pembayaran lunas dan webhook Midtrans/Xendit asli belum diuji, tracking sukses dengan AWB nyata belum diuji karena order uji belum lunas dan belum punya shipment, viewport mobile belum diuji karena tool browser tidak punya emulasi viewport, Lighthouse tidak tersedia di OpenCode desktop. Pembersihan: proses API, Vite, stub, Redis sementara, dan PostgreSQL sementara dihentikan; direktori sementara dihapus; port 3000, 5174, 55432, 56379, dan 59110 bebas. Bukti terstruktur di `docs/task-evidence/STORE-001.md`.

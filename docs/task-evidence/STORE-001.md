@@ -1,6 +1,6 @@
 # STORE-001: Storefront pelanggan TEMBUS
 
-Status: COMPLETE (lokal; verifikasi provider pembayaran asli, ondemand geolocation, tracking sukses, dan viewport mobile tetap gap yang dicatat)
+Status: COMPLETE (lokal; verifikasi provider pembayaran asli, izin geolocation asli, tantangan 2FA staf, dan viewport mobile tetap gap yang dicatat)
 Tanggal: 2026-12-31
 
 ## Ringkasan
@@ -13,6 +13,7 @@ Tanggal: 2026-12-31
 - Tombol "Pakai lokasi saya untuk ongkir ondemand" memakai `navigator.geolocation` dan mengirim `latitude`/`longitude` ke `GET /shipping/options` serta payload checkout. Bila izin lokasi ditolak, tampil catatan kesalahan dan pelanggan bisa memakai ongkir 3PL berbasis kota dan kode pos.
 - `favicon.svg` ditambahkan dan dirujuk dari `index.html`; tab baru tidak lagi mencatat error 404 favicon.
 - Regresi: `admin-console` tidak berubah dan seluruh pemeriksaan lulus; `brand-store-app` tidak diubah dan suite 965 test lulus.
+- Verifikasi lanjutan 2026-12-31 di cluster sementara baru: login staf di halaman `/masuk` ditolak dengan pesan "Akun ini bukan akun pelanggan. Staf dapat masuk lewat TEMBUS Console." dan sesi `localStorage` tetap kosong. Shipment sintetis dibuat lewat `POST /logistics/admin/shipments` (provider `tembus_aggregator`, service `JNE_REG`) dengan stub logistik lokal, menghasilkan AWB `STORE-AWB-1798693346811`; halaman `/lacak?awb=...` menampilkan status "Paket dalam perjalanan", asal Bandung, tujuan Jakarta, dan dua riwayat perjalanan tanpa console error, dan daftar pesanan pelanggan menautkan "Lacak paket" ke halaman tersebut. Tombol "Pakai lokasi saya untuk ongkir ondemand" diuji dengan override `navigator.geolocation` level halaman (bukan izin peramban asli); dengan koordinat Bandung, API mengembalikan opsi Tembus On-Demand p2p Rp 15.000 di samping JNE/JNT Regular Rp 20.000 dan total Rp 164.000.
 
 ## Cross-Layer Impact Map
 
@@ -51,9 +52,12 @@ rollout_order: (1) pastikan API berjalan dengan database, Redis, dan seed katalo
 | Pembayaran `manual_bank` menampilkan instruksi BCA dan status pending | VERIFIED | `POST /api/v1/payments/create` 201 dan halaman pembayaran menampilkan rekening BCA 1234567890 a.n. PT TEMBUS LINTAS TEKNOLOGI, batas 60 menit |
 | Keranjang dikosongkan setelah checkout berhasil | VERIFIED | `DELETE /api/v1/cart` 200, `GET /api/v1/cart` kosong, header "Keranjang" tanpa hitungan setelah checkout kedua |
 | Tidak ada console error di tab baru halaman pesanan | VERIFIED | `browser.console level=error` kosong; `GET /favicon.svg` 200 |
-| Kuotasi ondemand via geolocation berjalan di browser | NOT_RUN | Tool browser tidak menyediakan override geolocation; hanya kuotasi 3PL yang diuji live lewat stub lokal |
+| Login staf di storefront ditolak dan sesi tidak tersimpan | VERIFIED | Browser live `/masuk` dengan akun admin uji: alert "Akun ini bukan akun pelanggan. Staf dapat masuk lewat TEMBUS Console.", URL tetap `/masuk`, `localStorage.getItem('tembus.store.session')` null |
+| Tracking sukses di UI dengan shipment dan AWB sintetis | VERIFIED | `POST /logistics/admin/shipments` (provider `tembus_aggregator`, service `JNE_REG`) lewat stub lokal menghasilkan `STORE-AWB-1798693346811`; `GET /logistics/track/...` `in_transit` dengan 2 riwayat; halaman `/lacak?awb=...` menampilkan "Paket dalam perjalanan" dan "Riwayat perjalanan" tanpa console error; tautan "Lacak paket" di daftar pesanan membuka URL yang sama |
+| Kuotasi ondemand lewat tombol lokasi di UI | PARTIAL | Browser live dengan override `navigator.geolocation` level halaman (latitude -6.9218, longitude 107.6071): teks koordinat terisi, opsi Tembus On-Demand p2p Rp 15.000, JNE/JNT Regular Rp 20.000, total Rp 164.000. Izin geolocation asli peramban belum diuji karena tool browser tidak menyediakan override izin |
 | Status pembayaran lunas dan webhook Midtrans/Xendit asli | NOT_RUN | Butuh kredensial provider asli dan staging; order uji memakai `manual_bank` dan tetap pending |
-| Tracking sukses dengan AWB nyata | NOT_RUN | Order uji belum lunas sehingga belum punya shipment/AWB; yang diuji hanya error state 404 untuk AWB palsu |
+| Tracking dengan kurir asli/API Tembus dan AWB nyata | NOT_RUN | Verifikasi tracking memakai shipment sintetis dan stub logistik lokal; belum ada order berbayar dengan AWB dari provider asli |
+| Tantangan 2FA staf di UI storefront | NOT_RUN | Akun admin uji tidak memicu tantangan 2FA; logika tantangan tidak menyimpan sesi ditinjau di kode dan unit test |
 | Tampilan viewport mobile | NOT_RUN | Tool browser OpenCode tidak menyediakan emulasi viewport; stylesheet memakai kelas responsif Tailwind tetapi belum diukur di 390px |
 | Audit aksesibilitas otomatis (Lighthouse) | NOT_RUN | `browser.lighthouse` mengembalikan `browser.unsupported` di OpenCode desktop |
 | Versi dan klausul OWASP ASVS/WCAG terbaru | UNVERIFIED | Tidak ada verifikasi daring pada sesi ini |
@@ -109,13 +113,25 @@ Checkout kedua dengan akun yang sama -> POST /checkout 201, DELETE /cart 200, GE
 Tab baru /pesanan -> console error kosong, /favicon.svg 200
 ```
 
-Pembersihan: proses API, Vite, stub logistik, Redis sementara, dan PostgreSQL sementara dihentikan; direktori sementara `C:\Users\yogis\AppData\Local\Temp\opencode\storefront-verify` dihapus; port 3000, 5174, 55432, 56379, dan 59110 bebas.
+Verifikasi lanjutan pada cluster sementara kedua:
+
+```text
+Login admin@brandstore.test di /masuk -> alert "Akun ini bukan akun pelanggan. Staf dapat masuk lewat TEMBUS Console.", URL tetap /masuk, localStorage tembus.store.session null
+POST /logistics/admin/shipments (order 166cf12b-7b2d-4fb9-8a8f-ea7efc86e7f6, provider tembus_aggregator, service JNE_REG) -> AWB STORE-AWB-1798693346811
+GET /logistics/track/STORE-AWB-1798693346811 -> status in_transit, 2 history
+/lacak?awb=STORE-AWB-1798693346811 -> "Paket dalam perjalanan", asal Bandung, tujuan Jakarta, "Riwayat perjalanan" 2 item, console error kosong
+Daftar pesanan track.1798693346475@example.test -> ORD-1798693346699-936 dengan tautan "Lacak paket" yang membuka /lacak?awb=STORE-AWB-1798693346811
+Checkout cabang Bandung + alamat Bandung + override navigator.geolocation level halaman (-6.9218, 107.6071) -> koordinat terisi, opsi Tembus On-Demand p2p Rp 15.000, JNE Regular Rp 20.000, JNT Regular Rp 20.000, total Rp 164.000
+```
+
+Pembersihan: proses API, Vite, stub logistik, Redis sementara, dan PostgreSQL sementara dihentikan; direktori sementara `C:\Users\yogis\AppData\Local\Temp\opencode\storefront-verify` dan `storefront-verify2` dihapus; port 3000, 5174, 55432, 56379, dan 59110 bebas.
 
 ## Batas dan tindak lanjut
 
-- Kuotasi ondemand via tombol geolocation belum dieksekusi di browser karena tool browser tidak menyediakan override geolocation. Logika pengiriman `latitude`/`longitude` ada di `CheckoutPage.tsx` dan divalidasi typecheck; uji API ondemand sudah dicakup suite backend.
+- Kuotasi ondemand via tombol lokasi diuji di browser dengan override `navigator.geolocation` level halaman; izin geolocation asli peramban tidak dapat dipicu karena tool browser tidak menyediakan override izin. Respons API dan tampilan opsi Tembus On-Demand sudah terverifikasi.
 - Pembayaran manual bank berhenti di status pending. Penyelesaian pembayaran dan webhook Midtrans/Xendit asli memerlukan kredensial provider dan staging milik owner.
-- Tracking sukses memerlukan order yang sudah dibayar dan shipment/AWB nyata; yang terverifikasi hanya error state.
+- Tracking sukses di UI terverifikasi dengan shipment dan AWB sintetis lewat endpoint admin serta stub logistik lokal (status `in_transit`, dua riwayat). Tracking dengan kurir asli/API Tembus dan AWB nyata belum diuji.
+- Login staf ditolak di UI sudah diverifikasi. Tantangan 2FA staf belum diuji live karena akun uji tidak memicu 2FA.
 - Viewport mobile dan audit Lighthouse belum diuji karena keterbatasan tool browser OpenCode desktop.
 - Backend belum membersihkan baris keranjang saat menandai `converted`; storefront menutupinya dengan `DELETE /cart`. Perbaikan permanen di backend dapat menjadi tugas terpisah bila diinginkan.
 - Ukuran file: `CheckoutPage.tsx` 455 baris, `ProductPage.tsx` 392 baris, dan `OrderPaymentPage.tsx` 382 baris. Ketiganya dipertahankan sebagai satu komponen halaman yang kohesif karena state alur checkout, galeri/ulasan, dan polling pembayaran saling bergantung; pemecahan menjadi subkomponen dicatat sebagai follow-up bila file tumbuh lagi.

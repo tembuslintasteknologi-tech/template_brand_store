@@ -75,7 +75,8 @@ Catatan: `super_admin` adalah role baru. Akun dibuat lewat seed bila `SUPER_ADMI
 - Klien HTTP memakai CSRF double-submit, Bearer token, dan refresh single-flight saat 401.
 - Setelah checkout berhasil, storefront memanggil `DELETE /cart` karena backend menandai cart `converted` tanpa menghapus barisnya; tanpa ini keranjang lama muncul lagi dan ikut terbawa saat menambah produk berikutnya.
 - Bukti: `storefront` typecheck, lint, 27 test, dan build sukses; regresi `admin-console` 44 test sukses; backend 965 test lulus. Alur browser live dengan PostgreSQL 17 sementara, Redis, stub logistik lokal, API, dan Vite storefront lulus sampai pembuatan order dan pembayaran manual bank.
-- Batas: kuotasi ondemand via geolocation, webhook pembayaran provider asli, tracking sukses dengan AWB nyata, dan viewport mobile belum diuji.
+- Verifikasi lanjutan: login staf ditolak di UI dengan sesi kosong; tracking sukses dengan AWB sintetis lewat endpoint admin dan stub lokal menampilkan "Paket dalam perjalanan" serta dua riwayat dan tertaut dari daftar pesanan; tombol lokasi ondemand dengan override `navigator.geolocation` level halaman menampilkan opsi Tembus On-Demand p2p Rp 15.000.
+- Batas: izin geolocation asli peramban, tantangan 2FA staf, webhook pembayaran provider asli, tracking dengan kurir/AWB nyata, dan viewport mobile belum diuji.
 
 ### Pengerasan autentikasi dan sesi (PROD-002, 2026-12-31)
 
@@ -171,8 +172,11 @@ Semua bukti perintah dicatat di `brand-store-app/VERIFY-LOG.md` blok tanggal 202
 - Storefront 2026-12-31: `npm run typecheck`, `npm run lint`, `npm test` 27 pass/0 fail, `npm run build`
   exit 0; live browser alur daftar/login, katalog, detail produk, wishlist, keranjang, checkout
   dengan cabang Bandung dan ongkir stub, order Rp 169.000, pembayaran manual bank, daftar pesanan,
-  error state lacak paket, 404, dan keranjang kosong setelah checkout. Batas: ondemand via
-  geolocation, webhook provider asli, tracking sukses, dan viewport mobile belum diuji.
+  error state lacak paket, 404, dan keranjang kosong setelah checkout; lanjutan: login staf
+  ditolak, tracking sukses dengan AWB sintetis (status `in_transit`, dua riwayat) tertaut dari
+  daftar pesanan, dan opsi ondemand Rp 15.000 lewat tombol lokasi dengan mock geolocation level
+  halaman. Batas: izin geolocation asli, tantangan 2FA staf, webhook provider asli, tracking
+  kurir/AWB nyata, dan viewport mobile belum diuji.
 - Live DB/API 2026-12-31: PostgreSQL 17 sementara port 55433 (23 migrasi, seed admin dan super_admin),
   Redis, S3Mock, API port 3187; `/health` database, redis, dan storage up; smoke test 35/35 lulus
   (auth, refresh/logout, lockout, role guard, produk, promo, order, state machine order, dashboard,

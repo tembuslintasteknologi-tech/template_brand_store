@@ -4122,4 +4122,15 @@ Checkout kedua setelah perbaikan: network DELETE /api/v1/cart -> 200, GET /api/v
 Tab baru halaman pesanan: tidak ada console error; /favicon.svg -> 200
 ```
 
-Batas yang tidak diklaim: kuotasi ondemand via tombol geolocation belum dijalankan di browser (tool browser tidak menyediakan override geolocation; kuotasi 3PL diuji lewat stub lokal), status pembayaran lunas dan webhook Midtrans/Xendit asli belum diuji, tracking sukses dengan AWB nyata belum diuji karena order uji belum lunas dan belum punya shipment, viewport mobile belum diuji karena tool browser tidak punya emulasi viewport, Lighthouse tidak tersedia di OpenCode desktop. Pembersihan: proses API, Vite, stub, Redis sementara, dan PostgreSQL sementara dihentikan; direktori sementara dihapus; port 3000, 5174, 55432, 56379, dan 59110 bebas. Bukti terstruktur di `docs/task-evidence/STORE-001.md`.
+Verifikasi lanjutan pada cluster sementara kedua (data sintetis):
+
+```text
+Login admin@brandstore.test di /masuk -> alert "Akun ini bukan akun pelanggan. Staf dapat masuk lewat TEMBUS Console.", URL tetap /masuk, localStorage tembus.store.session null
+POST /logistics/admin/shipments (order 166cf12b-7b2d-4fb9-8a8f-ea7efc86e7f6, provider tembus_aggregator, service JNE_REG) -> AWB STORE-AWB-1798693346811
+GET /logistics/track/STORE-AWB-1798693346811 -> status in_transit, 2 history
+/lacak?awb=STORE-AWB-1798693346811 -> "Paket dalam perjalanan", asal Bandung, tujuan Jakarta, "Riwayat perjalanan" 2 item, console error kosong
+Daftar pesanan track.1798693346475@example.test -> ORD-1798693346699-936 dengan tautan "Lacak paket" yang membuka /lacak?awb=STORE-AWB-1798693346811
+Checkout cabang Bandung + alamat Bandung + override navigator.geolocation level halaman (-6.9218, 107.6071) -> koordinat terisi, opsi Tembus On-Demand p2p Rp 15.000, JNE Regular Rp 20.000, JNT Regular Rp 20.000, total Rp 164.000
+```
+
+Batas yang tidak diklaim: izin geolocation asli peramban belum diuji (tool browser tidak menyediakan override izin; verifikasi ondemand memakai override `navigator.geolocation` level halaman), tantangan 2FA staf belum diuji live, status pembayaran lunas dan webhook Midtrans/Xendit asli belum diuji, tracking dengan kurir asli/API Tembus dan AWB nyata belum diuji (tracking sukses diuji dengan shipment dan AWB sintetis lewat endpoint admin dan stub lokal), viewport mobile belum diuji karena tool browser tidak punya emulasi viewport, Lighthouse tidak tersedia di OpenCode desktop. Pembersihan: proses API, Vite, stub, Redis sementara, dan PostgreSQL sementara dihentikan; direktori sementara `storefront-verify` dan `storefront-verify2` dihapus; port 3000, 5174, 55432, 56379, dan 59110 bebas. Bukti terstruktur di `docs/task-evidence/STORE-001.md`.

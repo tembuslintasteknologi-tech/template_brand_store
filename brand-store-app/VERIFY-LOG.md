@@ -4019,3 +4019,56 @@ k6 run -e BASE_URL=http://127.0.0.1:3187 loadtest/k6-smoke.js
 ```
 
 Catatan: run k6 pertama sebelum perbaikan skrip keluar `k6_exit=99` dengan `http_req_failed` 49.54% karena seluruh VU berbagi IP `127.0.0.1` dan terkena rate limiter 100 request/menit; log API mencatat 429. Setelah skrip mengirim `X-Forwarded-For` per VU dan jeda 2 detik, run kedua lulus semua ambang. Batas: stub Tembus dan kunci Midtrans uji bukan provider asli; skenario load 10.000 VU belum dijalankan. Server API, PostgreSQL sementara, container Redis/S3Mock uji, dan direktori data sementara dihentikan dan dihapus setelah verifikasi. Bukti terstruktur di `docs/task-evidence/PROD-004.md`.
+
+### 5. Trusted proxy IP klien dan Redis nyata (PROD-005, 2026-12-31)
+
+Perubahan: `clientIp` di `src/middleware/security.ts` membaca IP koneksi Bun (`requestIP`) dan hanya memercayai header forwarding dari alamat di `TRUST_PROXY` (rantai `x-forwarded-for` dibaca kanan ke kiri); `rateLimiterMiddleware` memakai `clientIp`; `src/config/redis.ts` memakai `ioredis` nyata saat `REDIS_URL` diisi dan mock hanya saat kosong; `productionGuard` mewajibkan `REDIS_URL` di production; `src/tests/setup-env.mjs` membuat suite tes memakai mock deterministik. Koreksi: smoke dan k6 PROD-004 sebelumnya memakai Redis mock; blok ini mengulang dengan Redis container nyata.
+
+Lingkungan live sama seperti PROD-004: PostgreSQL 17 sementara port 55433 database `brand_store_smoke` (23 migrasi, seed admin, super_admin, katalog demo), Redis container port 56379, S3Mock port 59000 bucket `brand-store`, API `bun run src/index.ts` port 3187. `TRUST_PROXY=127.0.0.1` untuk run normal; tanpa `TRUST_PROXY` untuk uji spoofing. Kunci uji hanya di environment proses.
+
+```powershell
+# Backend (cwd brand-store-app)
+npx tsc --noEmit
+# tsc_exit=0
+npm run lint
+# 27 problems (0 errors, 27 warnings), lint_exit=0
+npm test
+# tests 965, suites 80, pass 965, fail 0, test_exit=0
+npx prettier --check --end-of-line auto src/middleware/security.ts src/middleware/rateLimiter.ts src/config/redis.ts src/config/productionGuard.ts src/tests/security.test.ts src/tests/authTokenSecurity.test.ts src/tests/setup-env.mjs scripts/smoke-test.mjs package.json
+# All matched files use Prettier code style! prettier_exit=0
+
+# Health dengan Redis nyata
+GET http://127.0.0.1:3187/health
+# {"success":true,"data":{"status":"ok","service":"brand-store-api","version":"2.0.0","uptimeSeconds":5,"checks":{"database":"up","redis":"up","storage":"up"}}}
+
+# Smoke default dan extended dengan TRUST_PROXY=127.0.0.1 dan Redis nyata
+node scripts/smoke-test.mjs
+# summary: 50/50 checks passed, smoke_default_exit=0
+$env:SMOKE_EXTENDED='1'; $env:SMOKE_STUB_PORT='59100'
+node scripts/smoke-test.mjs
+# summary: 61/61 checks passed, smoke_exit=0
+docker exec tembus-smoke-redis-prod5 redis-cli KEYS 'ratelimit:*'
+# redis_ratelimit_keys=80 sample=ratelimit:auth:10.0.0.73 ratelimit:api:10.0.0.56 ratelimit:api:10.0.0.23
+
+# k6 smoke dengan Redis nyata dan TRUST_PROXY=127.0.0.1
+k6 run -e BASE_URL=http://127.0.0.1:3187 loadtest/k6-smoke.js
+# checks_succeeded: 100.00% 750 out of 750
+# business_failures: 0.00% 0 out of 450
+# http_req_failed: 0.00% 0 out of 450
+# http_req_duration: avg=21.39ms min=2.88ms med=16.45ms max=201.16ms p(90)=40.91ms p(95)=52.54ms
+# http_reqs: 450, iterations: 150, k6_exit=0
+
+# Tanpa TRUST_PROXY, allowlist admin 10.0.0.0/8, Redis di-flush
+# 101 request GET /api/v1/products?limit=1 dengan x-forwarded-for berputar 203.0.113.x
+# spoof_rotating_xff_statuses={"200":100,"429":1}
+# GET /api/v1/admin/dashboard dengan x-forwarded-for: 10.0.0.5
+# admin_spoof_xff_no_trust_status=403 body={"success":false,"error":{"code":"IP_NOT_ALLOWED",...}}
+
+# Dengan TRUST_PROXY=127.0.0.1, allowlist admin 10.0.0.0/8
+# GET /api/v1/admin/dashboard dengan x-forwarded-for: 10.0.0.5
+# admin_allowed_ip_unauth_status=401
+# GET /api/v1/admin/dashboard dengan x-forwarded-for: 203.0.113.9
+# admin_disallowed_ip_status=403 body={"success":false,"error":{"code":"IP_NOT_ALLOWED","message":"This IP address is not allowed to access admin endpoints",...}}
+```
+
+Pembersihan: proses API dihentikan, PostgreSQL sementara dihentikan, container Redis/S3Mock uji dihapus, direktori sementara dihapus; port 3187, 55433, 56379, 59000, dan 59100 bebas. Batas: `TRUST_PROXY` produksi dan verifikasi proxy asli tetap gate owner; k6 load 10.000 VU dan webhook provider asli belum dijalankan. Bukti terstruktur di `docs/task-evidence/PROD-005.md`.

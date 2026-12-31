@@ -35,6 +35,7 @@
       "scripts/payment-expiry-worker.mjs",
       "scripts/payment-http-check.mjs",
       "scripts/restore-db.ps1",
+      "scripts/smoke-flows.mjs",
       "scripts/smoke-test.mjs",
       "src/app.ts",
       "src/config/logger.ts",
@@ -275,8 +276,8 @@
     "image": [],
     "video": []
   },
-  "total_files": 267,
-  "total_words": 216337,
+  "total_files": 268,
+  "total_words": 219218,
   "needs_graph": true,
   "warning": null,
   "skipped_sensitive": [
@@ -291,7 +292,7 @@
   "graphifyignore_patterns": 0,
   "git": {
     "source_owner": "git",
-    "source_hash": "d4c66b1382fadfd600c74ce7dade8b0fe9cd3fb6",
+    "source_hash": "8656b16b8bd719984e0ded0b69017e4d39922408",
     "branches": [
       "main"
     ],
@@ -304,9 +305,9 @@
     "source": "default-auto",
     "root": ".",
     "git_root": "..",
-    "head": "d4c66b1382fadfd600c74ce7dade8b0fe9cd3fb6",
-    "candidate_count": 772,
-    "included_count": 267,
+    "head": "8656b16b8bd719984e0ded0b69017e4d39922408",
+    "candidate_count": 775,
+    "included_count": 268,
     "excluded_untracked_count": 1,
     "excluded_ignored_count": 27131,
     "excluded_sensitive_count": 7,

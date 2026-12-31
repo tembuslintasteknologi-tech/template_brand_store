@@ -129,6 +129,7 @@ describe('production config guard', () => {
     assert.ok(issues.some((issue) => issue.includes('JWT_REFRESH_SECRET')));
     assert.ok(issues.some((issue) => issue.includes('TOTP_ENCRYPTION_KEY')));
     assert.ok(issues.some((issue) => issue.includes('CORS_ORIGIN')));
+    assert.ok(issues.some((issue) => issue.includes('REDIS_URL')));
   });
 
   it('menolak placeholder .env.example di production', () => {
@@ -138,6 +139,7 @@ describe('production config guard', () => {
       JWT_REFRESH_SECRET: 'super_secret_refresh_key_change_in_production',
       TOTP_ENCRYPTION_KEY: 'c'.repeat(64),
       CORS_ORIGIN: 'https://console.tembus.id',
+      REDIS_URL: 'redis://redis:6379',
     });
     assert.ok(issues.some((issue) => issue.includes('JWT_SECRET')));
     assert.ok(issues.some((issue) => issue.includes('JWT_REFRESH_SECRET')));
@@ -151,6 +153,7 @@ describe('production config guard', () => {
         JWT_REFRESH_SECRET: 'b'.repeat(40),
         TOTP_ENCRYPTION_KEY: 'c'.repeat(64),
         CORS_ORIGIN: 'https://console.tembus.id',
+        REDIS_URL: 'redis://redis:6379',
       }),
       []
     );

@@ -83,13 +83,20 @@ Semua path `/api/v1/admin/*` melewati `adminIpAllowlist()` (`src/middleware/secu
 - `*` juga berarti allow all.
 - Entri bisa IPv4 exact, CIDR IPv4, atau IPv6 exact. IPv4 yang dikirim proxy sebagai
   `::ffff:10.0.0.1` dinormalisasi lebih dulu.
-- IP diambil dari `x-forwarded-for` (hop pertama), lalu `cf-connecting-ip`, lalu `x-real-ip`.
+- IP klien ditentukan `clientIp` di `src/middleware/security.ts`: IP koneksi langsung dari server
+  Bun (`requestIP`), dan header `x-forwarded-for`, `cf-connecting-ip`, `x-real-ip` hanya dipakai
+  bila IP koneksi ada di `TRUST_PROXY`.
+- `TRUST_PROXY` kosong (default) berarti header forwarding diabaikan, sehingga klien tidak bisa
+  memalsukan IP untuk melewati rate limiter atau allowlist admin.
+- Isi `TRUST_PROXY` dengan IP atau CIDR reverse proxy/load balancer, misalnya `127.0.0.1` untuk
+  nginx di host yang sama atau `10.0.0.0/8` untuk jaringan proxy. Rantai `x-forwarded-for` dibaca
+  dari kanan ke kiri melewati proxy tepercaya, jadi entri palsu di sisi kiri diabaikan. Nilai `*`
+  hanya untuk development atau test lokal.
 
-Di produksi, isi variabel ini dengan IP kantor atau IP VPN. Kalau proxy di depan API tidak menimpa
-`x-forwarded-for`, klien bisa memalsukan header itu. Pastikan reverse proxy menulis ulang header
-tersebut, bukan meneruskan nilai dari klien.
+Di produksi, isi `ADMIN_IP_ALLOWLIST` dengan IP kantor atau IP VPN dan `TRUST_PROXY` dengan IP
+proxy. Pastikan reverse proxy juga menulis ulang header tersebut, bukan meneruskan nilai dari klien.
 
-Contoh nginx:
+Contoh nginx (API di host yang sama, jadi `TRUST_PROXY=127.0.0.1`):
 
 ```nginx
 proxy_set_header X-Forwarded-For $remote_addr;

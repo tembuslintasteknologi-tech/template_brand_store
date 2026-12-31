@@ -1,5 +1,6 @@
 // Smoke test end-to-end terhadap API nyata (PostgreSQL + Redis + object storage hidup).
 // Jalankan: API_BASE=http://127.0.0.1:3100 ADMIN_EMAIL=... ADMIN_PASSWORD=... node scripts/smoke-test.mjs
+// Untuk lokal, start API dengan TRUST_PROXY=127.0.0.1 agar header x-forwarded-for per request dihormati.
 // Alur checkout, webhook pembayaran, dan logistik memakai stub Tembus lokal bila SMOKE_EXTENDED=1.
 import { runExtendedSmoke } from './smoke-flows.mjs';
 

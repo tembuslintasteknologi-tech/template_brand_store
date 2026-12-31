@@ -21,10 +21,103 @@ export const RATE_LIMITS: Record<RateLimitScope, RateLimitRule> = {
   admin: { limit: 300, windowSeconds: 60 },
 };
 
+export interface TrustedProxyConfig {
+  entries: string[];
+  trustAll: boolean;
+}
+
+/** `TRUST_PROXY`: daftar IP/CIDR proxy yang boleh mengisi `X-Forwarded-For`; kosong berarti tidak ada. */
+export function parseTrustedProxies(raw?: string): TrustedProxyConfig {
+  const entries = String(raw ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+  if (entries.includes('*')) return { entries: [], trustAll: true };
+  return { entries, trustAll: false };
+}
+
+function isIpLiteral(value: string): boolean {
+  const normalized = normalizeIp(value);
+  if (ipv4ToInt(normalized) !== null) return true;
+  return normalized.includes(':') && /^[0-9a-fA-F:]+$/.test(normalized);
+}
+
+function isTrustedProxy(ip: string, config: TrustedProxyConfig): boolean {
+  if (config.trustAll) return true;
+  return config.entries.some((entry) => ipMatchesEntry(ip, entry));
+}
+
+function firstValid(values: Array<string | undefined>): string | null {
+  for (const value of values) {
+    const candidate = normalizeIp(String(value ?? ''));
+    if (candidate && isIpLiteral(candidate)) return candidate;
+  }
+  return null;
+}
+
+export interface ClientIpInput {
+  remoteAddress?: string | null;
+  forwardedFor?: string;
+  cfConnectingIp?: string;
+  xRealIp?: string;
+  trustProxy?: string;
+}
+
+/**
+ * Hanya memercayai header forwarding bila koneksi datang dari proxy di `TRUST_PROXY`.
+ * Di belakang proxy, alamat diambil dari kanan ke kiri melewati proxy tepercaya sehingga
+ * entri palsu yang ditambahkan klien di sisi kiri diabaikan. Tanpa remote address
+ * (pemanggilan in-process seperti unit test) perilaku lama dipertahankan.
+ */
+export function resolveClientIp(input: ClientIpInput): string {
+  const remote = normalizeIp(String(input.remoteAddress ?? ''));
+  const forwarded = String(input.forwardedFor ?? '')
+    .split(',')
+    .map((entry) => normalizeIp(entry))
+    .filter((entry) => entry.length > 0 && isIpLiteral(entry));
+  const trust = parseTrustedProxies(input.trustProxy);
+
+  if (!remote) {
+    return firstValid([...forwarded, input.cfConnectingIp, input.xRealIp]) ?? '127.0.0.1';
+  }
+  if (!isTrustedProxy(remote, trust)) return remote;
+  if (trust.trustAll) {
+    return firstValid([...forwarded, input.cfConnectingIp, input.xRealIp, remote]) ?? remote;
+  }
+  if (forwarded.length > 0) {
+    for (let i = forwarded.length - 1; i >= 0; i -= 1) {
+      if (!isTrustedProxy(forwarded[i], trust)) return forwarded[i];
+    }
+    return forwarded[0];
+  }
+  return firstValid([input.cfConnectingIp, input.xRealIp, remote]) ?? remote;
+}
+
+function connectionRemoteAddress(c: Context): string | null {
+  const env = c.env as unknown as
+    | {
+        server?: { requestIP?: (req: Request) => { address?: string } | null };
+        requestIP?: (req: Request) => { address?: string } | null;
+      }
+    | undefined;
+  const server = env && typeof env === 'object' && 'server' in env ? env.server : env;
+  if (!server || typeof server.requestIP !== 'function') return null;
+  try {
+    const info = server.requestIP(c.req.raw);
+    return info?.address ? normalizeIp(info.address) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function clientIp(c: Context): string {
-  const forwarded = c.req.header('x-forwarded-for');
-  if (forwarded) return forwarded.split(',')[0].trim();
-  return c.req.header('cf-connecting-ip') || c.req.header('x-real-ip') || '127.0.0.1';
+  return resolveClientIp({
+    remoteAddress: connectionRemoteAddress(c),
+    forwardedFor: c.req.header('x-forwarded-for'),
+    cfConnectingIp: c.req.header('cf-connecting-ip'),
+    xRealIp: c.req.header('x-real-ip'),
+    trustProxy: process.env.TRUST_PROXY,
+  });
 }
 
 export function correlationIdMiddleware() {

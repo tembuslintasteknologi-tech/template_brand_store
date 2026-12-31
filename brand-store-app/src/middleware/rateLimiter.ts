@@ -1,13 +1,14 @@
 import { Context, Next } from 'hono';
 import { getRedisClient } from '../config/redis.js';
+import { clientIp } from './security.js';
 
 // Enterprise Rate Limiter using Redis sliding window / token bucket approximation
 export async function rateLimiterMiddleware(c: Context, next: Next) {
   try {
     const redis = getRedisClient();
-    const ip = c.req.header('x-forwarded-for') || c.req.header('cf-connecting-ip') || '127.0.0.1';
+    const ip = clientIp(c);
     const key = `ratelimit:${ip}`;
-    
+
     // Allow 100 requests per 60 seconds per IP
     const requests = await redis.incr(key);
     if (requests === 1) {
@@ -18,7 +19,13 @@ export async function rateLimiterMiddleware(c: Context, next: Next) {
     c.header('X-RateLimit-Remaining', Math.max(0, 100 - requests).toString());
 
     if (requests > 100) {
-      return c.json({ success: false, error: 'Too Many Requests: Rate limit exceeded. Please try again later.' }, 429);
+      return c.json(
+        {
+          success: false,
+          error: 'Too Many Requests: Rate limit exceeded. Please try again later.',
+        },
+        429
+      );
     }
 
     await next();

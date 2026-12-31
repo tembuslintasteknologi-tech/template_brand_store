@@ -39,6 +39,10 @@ export function productionConfigIssues(env: Record<string, string | undefined>):
     issues.push('CORS_ORIGIN wajib diisi origin console yang eksplisit, bukan *');
   }
 
+  if (!(env.REDIS_URL ?? '').trim()) {
+    issues.push('REDIS_URL wajib diisi di production agar rate limit dan sesi memakai Redis nyata');
+  }
+
   return issues;
 }
 

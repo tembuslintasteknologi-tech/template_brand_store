@@ -154,3 +154,8 @@ Catatan run pertama k6 sebelum perbaikan: `k6_exit=99`, `http_req_duration` p95 
 - Konfigurasi reverse proxy produksi harus menimpa atau menormalkan `X-Forwarded-For` dari klien tepercaya. Saat ini `clientIp` di `src/middleware/security.ts` membaca nilai paling kiri header tersebut; bila API diekspos langsung tanpa proxy yang menimpa header, klien bisa memalsukan IP untuk melewati rate limit. Keputusan: tambahkan konfigurasi trust proxy di iterasi berikut atau pastikan proxy menimpa header.
 - Jalankan `k6 run -e SCENARIO=load -e BASE_URL=<staging> loadtest/k6-smoke.js` di host terpisah dan simpan ringkasan p95/p99 serta koneksi puncak sebelum menutup baris load test 10.000 VU.
 - Verifikasi webhook Midtrans, Xendit, dan Tembus asli di staging memakai kredensial owner.
+
+## Koreksi 2026-12-31 (PROD-005)
+
+- `src/config/redis.ts` saat PROD-004 masih selalu mengimpor `ioredis-mock`, sehingga smoke dan k6 di dokumen ini memakai Redis mock, bukan container Redis nyata. PROD-005 memperbaiki ke `ioredis` nyata saat `REDIS_URL` diisi; smoke dan k6 diulang dengan Redis container nyata: smoke default 50/50, extended 61/61, k6 750/750 check dengan p95 52.54ms. Detail di `docs/task-evidence/PROD-005.md`.
+- Celah spoofing `X-Forwarded-For` sudah diperbaiki lokal lewat `TRUST_PROXY` dan `resolveClientIp`; rate limiter memakai `clientIp` yang sama. Owner tetap perlu mengisi `TRUST_PROXY` produksi dengan IP/CIDR proxy dan memastikan proxy menimpa header. Detail di `PROD-005.md`.

@@ -8,6 +8,7 @@ import {
   consumeRateLimit,
   RATE_LIMITS,
   clientIp,
+  resolveClientIp,
 } from '../middleware/security.js';
 import { closeRedis } from '../config/redis.js';
 
@@ -86,6 +87,91 @@ describe('rate limit rules', () => {
     });
     const body = (await res.json()) as any;
     assert.strictEqual(body.ip, '203.0.113.9');
+  });
+
+  it('ignores spoofed forwarding headers from an untrusted remote', () => {
+    assert.strictEqual(
+      resolveClientIp({
+        remoteAddress: '198.51.100.5',
+        forwardedFor: '1.2.3.4',
+        cfConnectingIp: '5.6.7.8',
+        xRealIp: '9.9.9.9',
+        trustProxy: '',
+      }),
+      '198.51.100.5'
+    );
+    assert.strictEqual(
+      resolveClientIp({
+        remoteAddress: '198.51.100.5',
+        forwardedFor: '1.2.3.4',
+        trustProxy: '10.0.0.0/8',
+      }),
+      '198.51.100.5'
+    );
+  });
+
+  it('uses the rightmost untrusted address from a trusted proxy chain', () => {
+    assert.strictEqual(
+      resolveClientIp({
+        remoteAddress: '10.0.0.2',
+        forwardedFor: '1.2.3.4, 203.0.113.9, 10.0.0.1',
+        trustProxy: '10.0.0.0/8',
+      }),
+      '203.0.113.9'
+    );
+    assert.strictEqual(
+      resolveClientIp({
+        remoteAddress: '::ffff:10.0.0.2',
+        forwardedFor: '203.0.113.9',
+        trustProxy: '10.0.0.2',
+      }),
+      '203.0.113.9'
+    );
+    assert.strictEqual(
+      resolveClientIp({
+        remoteAddress: '10.0.0.2',
+        forwardedFor: 'not-an-ip, 203.0.113.9',
+        trustProxy: '10.0.0.0/8',
+      }),
+      '203.0.113.9'
+    );
+  });
+
+  it('supports wildcard trust only when explicitly configured', () => {
+    assert.strictEqual(
+      resolveClientIp({
+        remoteAddress: '198.51.100.5',
+        forwardedFor: '203.0.113.9, 10.0.0.1',
+        trustProxy: '*',
+      }),
+      '203.0.113.9'
+    );
+  });
+
+  it('clientIp reads the Bun connection address and rejects spoofing', async () => {
+    const app = new Hono();
+    app.get('/ip', (c) => c.json({ ip: clientIp(c) }));
+    const previous = process.env.TRUST_PROXY;
+    try {
+      process.env.TRUST_PROXY = '';
+      const untrusted = await app.request(
+        '/ip',
+        { headers: { 'x-forwarded-for': '203.0.113.9' } },
+        { requestIP: () => ({ address: '198.51.100.5' }) }
+      );
+      assert.strictEqual(((await untrusted.json()) as any).ip, '198.51.100.5');
+
+      process.env.TRUST_PROXY = '10.0.0.0/8';
+      const trusted = await app.request(
+        '/ip',
+        { headers: { 'x-forwarded-for': '1.2.3.4, 203.0.113.9' } },
+        { requestIP: () => ({ address: '10.0.0.2' }) }
+      );
+      assert.strictEqual(((await trusted.json()) as any).ip, '203.0.113.9');
+    } finally {
+      if (previous === undefined) delete process.env.TRUST_PROXY;
+      else process.env.TRUST_PROXY = previous;
+    }
   });
 
   it('429s once the window limit is exhausted', async () => {

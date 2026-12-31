@@ -1,7 +1,7 @@
 # TEMBUS Production Readiness
 
 Tanggal: 2026-12-30, diperbarui 2026-12-31
-Status: implementasi inti, pengerasan autentikasi, verifikasi live DB/API, verifikasi browser, smoke test 61/61 (default 50/50) dengan storage hidup, load test k6 smoke lokal, dan restore database end-to-end selesai. Gate rilis tersisa adalah input owner: secret produksi, kredensial provider asli untuk webhook staging, load test 10.000 VU di staging, jadwal backup, S3/MinIO produksi, dan normalisasi `X-Forwarded-For` di reverse proxy.
+Status: implementasi inti, pengerasan autentikasi, verifikasi live DB/API, verifikasi browser, smoke test 61/61 (default 50/50) dengan storage hidup, load test k6 smoke lokal dengan Redis nyata, keamanan IP klien berbasis `TRUST_PROXY`, dan restore database end-to-end selesai. Gate rilis tersisa adalah input owner: secret produksi, kredensial provider asli untuk webhook staging, load test 10.000 VU di staging, jadwal backup, S3/MinIO produksi, serta pengisian `TRUST_PROXY` dengan IP/CIDR reverse proxy produksi dan memastikan proxy menimpa `X-Forwarded-For`.
 
 ## Tujuan
 
@@ -111,6 +111,29 @@ Catatan: `super_admin` adalah role baru. Akun dibuat lewat seed bila `SUPER_ADMI
 - Batas: provider Tembus dan Midtrans memakai stub dan kunci uji lokal, bukan sandbox asli;
   skenario `load` 10.000 VU belum dijalankan dan tetap butuh host staging terpisah.
 
+### Keamanan IP klien dan Redis nyata (PROD-005, 2026-12-31)
+
+- `clientIp` di `src/middleware/security.ts` mengambil IP koneksi dari server Bun (`requestIP`)
+  dan hanya memercayai `x-forwarded-for`, `cf-connecting-ip`, `x-real-ip` bila alamat koneksi ada
+  di `TRUST_PROXY`. Di belakang proxy tepercaya, rantai `x-forwarded-for` dibaca dari kanan ke kiri
+  sehingga entri palsu di sisi kiri diabaikan. `rateLimiterMiddleware` dan allowlist admin memakai
+  `clientIp` yang sama.
+- `src/config/redis.ts` memakai `ioredis` nyata saat `REDIS_URL` diisi dan hanya memakai
+  `ioredis-mock` saat `REDIS_URL` kosong. `productionGuard` menolak `NODE_ENV=production` tanpa
+  `REDIS_URL`; `/health` melaporkan status Redis sebenarnya.
+- Temuan koreksi: PROD-004 masih memakai Redis mock karena `redis.ts` lama selalu mengimpor
+  `ioredis-mock`. PROD-005 mengulang smoke dan k6 dengan Redis container nyata: smoke default 50/50,
+  extended 61/61, k6 smoke 750/750 check, p95 52.54ms, `http_req_failed` 0.00%,
+  `business_failures` 0.00%.
+- Bukti keamanan live: tanpa `TRUST_PROXY`, 101 request dengan `X-Forwarded-For` berputar
+  menghasilkan 100 kali 200 dan 1 kali 429 (satu bucket IP nyata), dan header palsu untuk admin
+  ditolak 403 `IP_NOT_ALLOWED`. Dengan `TRUST_PROXY=127.0.0.1` dan allowlist `10.0.0.0/8`, header
+  `10.0.0.5` lolos allowlist (401 tanpa token) dan `203.0.113.9` ditolak 403.
+- Unit test baru mencakup spoofing header dari remote tidak tepercaya, rantai proxy campuran,
+  wildcard eksplisit, pembacaan `requestIP`, dan kewajiban `REDIS_URL` di production. Suite
+  `npm test` kini memakai `src/tests/setup-env.mjs` agar deterministik dan tidak menyentuh Redis
+  milik developer.
+
 ### Konfigurasi
 
 Variabel environment baru atau diperjelas di `brand-store-app/.env.example`:
@@ -120,15 +143,19 @@ Variabel environment baru atau diperjelas di `brand-store-app/.env.example`:
 - `JWT_SECRET`, `JWT_REFRESH_SECRET`, `TOTP_ENCRYPTION_KEY`, dan `CORS_ORIGIN` wajib berisi nilai
   produksi yang nyata saat `NODE_ENV=production`; placeholder ditolak saat startup.
 - `MIDTRANS_SERVER_KEY`, `MIDTRANS_IS_PRODUCTION`, dan kredensial Xendit dari console.
+- `TRUST_PROXY` berisi daftar IP/CIDR proxy/load balancer yang boleh mengisi header forwarding;
+  kosong berarti header forwarding diabaikan. `REDIS_URL` wajib diisi di production dan dipakai
+  oleh `ioredis` nyata; tanpa itu development/test memakai mock in-memory.
 
 ## Bukti verifikasi
 
 Semua bukti perintah dicatat di `brand-store-app/VERIFY-LOG.md` blok tanggal 2026-12-30 dan
 2026-12-31, serta `docs/task-evidence/PROD-001.md`, `docs/task-evidence/PROD-002.md`,
-`docs/task-evidence/PROD-003.md`, dan `docs/task-evidence/PROD-004.md`.
+`docs/task-evidence/PROD-003.md`, `docs/task-evidence/PROD-004.md`, dan
+`docs/task-evidence/PROD-005.md`.
 
 - Backend 2026-12-31: `npx tsc --noEmit` exit 0, `npm run lint` 0 error/27 warning, `npm test`
-  961 pass/0 fail.
+  965 pass/0 fail (PROD-005; sebelumnya 961).
 - Console 2026-12-31: `npm run typecheck`, `npm run lint`, `npm test` 44 pass/0 fail, `npm run build`
   exit 0.
 - Live DB/API 2026-12-31: PostgreSQL 17 sementara port 55433 (23 migrasi, seed admin dan super_admin),
@@ -139,9 +166,11 @@ Semua bukti perintah dicatat di `brand-store-app/VERIFY-LOG.md` blok tanggal 202
   tabel inti cocok (`6,3,2,3`).
 - Live alur lengkap 2026-12-31: smoke extended 61/61 check lulus (cart, review, checkout on-demand
   dengan stub Tembus, webhook Midtrans bertanda tangan dengan kunci uji, AWB, tracking, webhook
-  logistik, my-orders `delivered`); smoke default 50/50 check lulus. k6 smoke lokal 10 VU 30 detik:
-  750/750 check, `http_req_duration` p95 19.45ms, `http_req_failed` 0.00%, `business_failures`
-  0.00%, puncak 11 koneksi PostgreSQL dan 1 koneksi Redis (API dan k6 di mesin yang sama).
+  logistik, my-orders `delivered`); smoke default 50/50 check lulus dengan Redis container nyata.
+  k6 smoke lokal 10 VU 30 detik dengan Redis nyata dan `TRUST_PROXY=127.0.0.1`: 750/750 check,
+  `http_req_duration` p95 52.54ms, `http_req_failed` 0.00%, `business_failures` 0.00%; Redis mencatat
+  80 key `ratelimit:*` selama smoke extended. Angka PROD-004 p95 19.45ms adalah Redis mock dan sudah
+  dikoreksi di `PROD-005.md`.
 - Browser 2026-12-31: login admin/super_admin/branch_admin, halaman Akun cabang, Analitik cabang,
   Payment gateway redacted, penolakan akses, refresh otomatis setelah access token rusak, logout
   membersihkan sesi.
@@ -164,19 +193,22 @@ Semua bukti perintah dicatat di `brand-store-app/VERIFY-LOG.md` blok tanggal 202
 - Metode pembayaran manual tetap memerlukan prosedur verifikasi admin di luar webhook publik.
 - Smoke extended dan load test k6 smoke memakai stub Tembus lokal serta kunci pembayaran uji; webhook
   provider asli di staging tetap gate owner. Load test 10.000 VU belum dijalankan.
-- Rate limiter membaca nilai paling kiri `X-Forwarded-For` (`src/middleware/security.ts`). Reverse
-  proxy produksi wajib menimpa atau menormalkan header itu; bila API diekspos langsung, klien bisa
-  memalsukan IP untuk melewati batas. Ini tindak lanjut keamanan untuk owner.
+- `TRUST_PROXY` di produksi belum diisi: owner harus mengisi nilainya dengan IP/CIDR reverse proxy
+  atau load balancer dan memastikan proxy menimpa atau menormalkan `X-Forwarded-For`. Tanpa itu
+  spoofing terblokir (aman), tetapi seluruh klien di belakang proxy berbagi IP proxy untuk rate
+  limit dan allowlist admin. `REDIS_URL` produksi juga harus menunjuk Redis hidup; `productionGuard`
+  menolak startup production tanpa nilai itu.
 - Item checklist lain yang sudah tercatat `[~]` dan butuh data manusia atau kredensial tetap di
   `TASK-CHECKLIST.md`.
 
 ## Urutan rilis
 
 1. Isi `JWT_SECRET`, `JWT_REFRESH_SECRET` (nilai acak berbeda minimal 32 karakter),
-   `TOTP_ENCRYPTION_KEY` (64 hex), `CORS_ORIGIN` origin console produksi, dan `SUPER_ADMIN_*` di
-   environment server.
+   `TOTP_ENCRYPTION_KEY` (64 hex), `CORS_ORIGIN` origin console produksi, `SUPER_ADMIN_*`, dan
+   `REDIS_URL` produksi di environment server; isi `TRUST_PROXY` dengan IP/CIDR reverse proxy.
 2. Jalankan migrasi dan seed di database produksi.
-3. Start API dengan `NODE_ENV=production`; pastikan guard tidak menggagalkan startup.
+3. Start API dengan `NODE_ENV=production`; pastikan guard tidak menggagalkan startup dan `/health`
+   melaporkan database, Redis, dan storage `up`.
 4. Login sebagai `super_admin`, buka menu Payment gateway, simpan kredensial, dan pilih gateway aktif.
 5. Login sebagai `admin`, buat akun `branch_admin` per cabang.
 6. Verifikasi webhook gateway memakai kredensial asli di staging sebelum production.

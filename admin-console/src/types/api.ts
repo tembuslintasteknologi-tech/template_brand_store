@@ -26,6 +26,9 @@ export interface ApiResult<T> {
 
 export interface LoginReady {
   token: string;
+  refreshToken?: string;
+  expiresIn?: number;
+  refreshExpiresIn?: number;
   user: SessionUser;
   mustChangePassword?: boolean;
 }
@@ -41,7 +44,11 @@ export type LoginPayload = LoginReady | LoginChallenge;
 
 export interface TwoFactorPayload {
   token: string;
+  refreshToken?: string;
+  expiresIn?: number;
+  refreshExpiresIn?: number;
   user: SessionUser;
+  mustChangePassword?: boolean;
   usedRecoveryCode: boolean;
   recoveryCodesRemaining: number;
 }

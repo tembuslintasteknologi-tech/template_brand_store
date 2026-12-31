@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { unifiedConfig } from '../config/unifiedConfig.js';
 import { ensureRedisConnected } from '../config/redis.js';
@@ -5,7 +6,7 @@ import { ensureRedisConnected } from '../config/redis.js';
 export function generateToken(payload: object, expiresIn: string = unifiedConfig.jwt.expiresIn, type: 'access' | 'refresh' = 'access'): string {
   const pAny = payload as any;
   const sub = pAny.sub || pAny.id;
-  const jti = pAny.jti || Math.random().toString(36).substring(2);
+  const jti = pAny.jti || randomUUID();
   const secret = type === 'access' ? unifiedConfig.jwt.secret : unifiedConfig.jwt.refreshSecret;
   return jwt.sign({ ...pAny, sub, typ: type, jti }, secret, { expiresIn: expiresIn as any });
 }
@@ -25,15 +26,24 @@ export function issueTokenPair(payload: object) {
   };
 }
 
+/**
+ * Claim a refresh token's jti once. Returns false when another request already used it.
+ * Redis SET NX makes rotation replay-safe under concurrent requests.
+ */
+export async function consumeRefreshToken(jti: string, exp?: number): Promise<boolean> {
+  const redis = await ensureRedisConnected();
+  const ttl = Math.max(1, (exp ?? Math.floor(Date.now() / 1000) + 604800) - Math.floor(Date.now() / 1000));
+  const result = await redis.set(`revoked:${jti}`, '1', 'EX', ttl, 'NX');
+  return result === 'OK' || result === true || result === 1;
+}
+
 export async function rotateTokenPair(refreshToken: string) {
   const decoded = verifyToken(refreshToken, 'refresh');
-  const redis = await ensureRedisConnected();
-  if (redis && decoded.jti) {
-    const revoked = await redis.get(`revoked:${decoded.jti}`);
-    if (revoked) {
-      throw new Error('Token has already been used (reuse detected)');
-    }
-    await redis.set(`revoked:${decoded.jti}`, '1', 'EX', 604800);
+  if (decoded.typ !== 'refresh' || !decoded.sub) {
+    throw new Error('Invalid refresh token');
+  }
+  if (decoded.jti && !(await consumeRefreshToken(decoded.jti, decoded.exp))) {
+    throw new Error('Token has already been used (reuse detected)');
   }
   delete (decoded as any).iat;
   delete (decoded as any).exp;

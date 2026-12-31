@@ -189,3 +189,53 @@ test('a read never needs the CSRF header', async () => {
 test('the default base url is the relative API prefix under plain Node', () => {
   assert.equal(defaultBaseUrl(), '/api/v1');
 });
+
+test('a 401 refreshes the session once and retries the request', async () => {
+  let token = 'expired';
+  let expired = 0;
+  let calls = 0;
+  const seen: Array<string | null> = [];
+
+  const client = createApiClient({
+    baseUrl: 'https://example.test/api/v1',
+    getToken: () => token,
+    onUnauthorized: () => {
+      expired += 1;
+    },
+    refreshSession: async () => {
+      token = 'fresh';
+      return token;
+    },
+    fetchImpl: async (_url, init) => {
+      calls += 1;
+      seen.push(new Headers(init?.headers).get('Authorization'));
+      if (calls === 1) {
+        return jsonResponse({ success: false, error: { code: 'UNAUTHORIZED', message: 'Habis' } }, 401);
+      }
+      return jsonResponse({ success: true, data: { ok: true } });
+    },
+  });
+
+  const result = await client.get<{ ok: boolean }>('/me');
+  assert.equal(result.data.ok, true);
+  assert.equal(calls, 2);
+  assert.deepEqual(seen, ['Bearer expired', 'Bearer fresh']);
+  assert.equal(expired, 0);
+});
+
+test('a failed refresh keeps the 401 and fires onUnauthorized', async () => {
+  let expired = 0;
+  const client = createApiClient({
+    baseUrl: 'https://example.test/api/v1',
+    getToken: () => 'expired',
+    onUnauthorized: () => {
+      expired += 1;
+    },
+    refreshSession: async () => null,
+    fetchImpl: async () =>
+      jsonResponse({ success: false, error: { code: 'UNAUTHORIZED', message: 'Habis' } }, 401),
+  });
+
+  await assert.rejects(() => client.get('/me'), (error: unknown) => error instanceof ApiError && error.status === 401);
+  assert.equal(expired, 1);
+});

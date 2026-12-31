@@ -14,6 +14,8 @@ export interface ApiClientOptions {
    * answers 401, so the callback must never run for anonymous requests.
    */
   onUnauthorized?: () => void;
+  /** Tries to refresh an expired access token; returns the new token or null. */
+  refreshSession?: () => Promise<string | null>;
 }
 
 /**
@@ -144,7 +146,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   async function request<T>(
     method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
     path: string,
-    body?: unknown
+    body?: unknown,
+    retried = false
   ): Promise<ApiResult<T>> {
     const headers = new Headers({ Accept: 'application/json' });
     const token = options.getToken?.() ?? null;
@@ -195,7 +198,13 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       response.ok && (payload === undefined || (payload as { success?: unknown }).success !== false);
 
     if (!succeeded) {
-      if (response.status === 401 && token) options.onUnauthorized?.();
+      if (response.status === 401 && token) {
+        if (!retried && options.refreshSession) {
+          const refreshed = await options.refreshSession().catch(() => null);
+          if (refreshed) return request(method, path, body, true);
+        }
+        options.onUnauthorized?.();
+      }
       const { code, message } = extractError(payload, response.status);
       throw new ApiError(message, response.status, code);
     }

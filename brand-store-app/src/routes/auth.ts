@@ -7,6 +7,8 @@ import { registerSchema, loginSchema } from '../validators/schemas.js';
 import { fail } from '../utils/response.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { unifiedConfig } from '../config/unifiedConfig.js';
+import { clearFailures, getLockState, recordFailure } from '../services/loginGuard.js';
+import { issueTokenPair, revokeSession, rotateTokenPair } from '../services/tokenService.js';
 import {
   TotpServiceError,
   confirmEnrollment,
@@ -77,15 +79,33 @@ authRoutes.post('/login', async (c) => {
 
     const { email, password } = parsed.data;
 
+    const lock = await getLockState(email);
+    if (lock.locked) {
+      c.header('Retry-After', String(lock.retryAfterSeconds));
+      return c.json(
+        {
+          success: false,
+          error: { code: 'ACCOUNT_LOCKED', message: 'Terlalu banyak percobaan login. Coba lagi nanti.' },
+        },
+        429
+      );
+    }
+
     const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
-    if (!user) {
+    const validPassword = user ? await argon2.verify(user.passwordHash, password) : false;
+    if (!user || !validPassword) {
+      await recordFailure(email);
       return c.json({ success: false, error: 'Invalid email or password' }, 401);
     }
 
-    const validPassword = await argon2.verify(user.passwordHash, password);
-    if (!validPassword) {
-      return c.json({ success: false, error: 'Invalid email or password' }, 401);
+    if (user.status !== 'active') {
+      return c.json(
+        { success: false, error: { code: 'ACCOUNT_INACTIVE', message: 'Akun tidak aktif' } },
+        403
+      );
     }
+
+    await clearFailures(email);
 
     // Password seed yang masih default adalah kredensial publik. Login tetap jalan supaya
     // admin bisa masuk dan menggantinya, tetapi respons menandai kewajiban ganti password.
@@ -116,20 +136,18 @@ authRoutes.post('/login', async (c) => {
       });
     }
 
-    // Generate mock token based on role
-    const token =
-      user.role === 'super_admin'
-        ? 'mock-super-admin-token'
-        : user.role === 'admin'
-          ? 'mock-admin-token'
-          : user.role === 'branch_admin'
-            ? `mock-branch-admin-token-${user.branchId ?? ''}`
-            : `mock-customer-token-${user.id}`;
+    const pair = issueTokenPair({
+      id: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      role: user.role,
+      branchId: user.branchId ?? null,
+    });
 
     return c.json({
       success: true,
       data: {
-        token,
+        ...pair,
         mustChangePassword,
         user: {
           id: user.id,
@@ -144,6 +162,62 @@ authRoutes.post('/login', async (c) => {
   } catch (err: any) {
     return c.json({ success: false, error: err.message }, 500);
   }
+});
+
+// ---------------------------------------------------------------------------
+// Refresh dan logout sesi
+// ---------------------------------------------------------------------------
+
+authRoutes.post('/refresh', async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const refreshToken = typeof body?.refreshToken === 'string' ? body.refreshToken : '';
+  if (!refreshToken) {
+    return fail(c, 'VALIDATION_ERROR', 'refreshToken wajib diisi', 400);
+  }
+
+  try {
+    const rotated = await rotateTokenPair(refreshToken);
+    const userId = String(rotated.user.sub ?? rotated.user.id ?? '');
+    const [user] = userId
+      ? await db.select().from(users).where(eq(users.id, userId)).limit(1)
+      : [];
+    if (!user || user.status !== 'active') {
+      return fail(c, 'UNAUTHORIZED', 'Akun tidak aktif', 401);
+    }
+
+    const pair = issueTokenPair({
+      id: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      role: user.role,
+      branchId: user.branchId ?? null,
+    });
+
+    return c.json({
+      success: true,
+      data: {
+        ...pair,
+        user: {
+          id: user.id,
+          email: user.email,
+          fullName: user.fullName,
+          role: user.role,
+          branchId: user.branchId ?? null,
+        },
+      },
+    });
+  } catch {
+    return fail(c, 'UNAUTHORIZED', 'Refresh token tidak valid atau sudah dipakai', 401);
+  }
+});
+
+authRoutes.post('/logout', async (c) => {
+  const authorization = c.req.header('Authorization') ?? '';
+  const accessToken = authorization.startsWith('Bearer ') ? authorization.slice(7) : undefined;
+  const body = await c.req.json().catch(() => ({}));
+  const refreshToken = typeof body?.refreshToken === 'string' ? body.refreshToken : undefined;
+  await revokeSession(accessToken, refreshToken);
+  return c.json({ success: true, data: { loggedOut: true } });
 });
 
 // ---------------------------------------------------------------------------
@@ -234,11 +308,13 @@ function totpFail(c: any, err: any) {
   );
 }
 
-function sessionTokenFor(user: { id: string; role: string; branchId?: string | null }) {
-  if (user.role === 'super_admin') return 'mock-super-admin-token';
-  if (user.role === 'admin') return 'mock-admin-token';
-  if (user.role === 'branch_admin') return `mock-branch-admin-token-${user.branchId ?? ''}`;
-  return `mock-customer-token-${user.id}`;
+async function passwordHashFor(userId: string): Promise<string> {
+  const [row] = await db
+    .select({ passwordHash: users.passwordHash })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  return row?.passwordHash ?? '';
 }
 
 function actorOf(c: any): { id: string; email?: string; role?: string } {
@@ -323,13 +399,31 @@ authRoutes.post('/2fa/verify', async (c) => {
     }
 
     const challenge = verifyTotpChallenge(String(body.challengeToken));
-    const verification = await verifyUserCode(challenge.userId, body?.code);
     const user = await findUserForChallenge(challenge.userId);
+    if (user.status !== 'active') {
+      return c.json(
+        { success: false, error: { code: 'ACCOUNT_INACTIVE', message: 'Akun tidak aktif' } },
+        403
+      );
+    }
+    const verification = await verifyUserCode(challenge.userId, body?.code);
+    const mustChangePassword = await requiresPasswordChange({
+      role: user.role,
+      passwordHash: await passwordHashFor(user.id),
+    });
+    const pair = issueTokenPair({
+      id: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      role: user.role,
+      branchId: user.branchId ?? null,
+    });
 
     return c.json({
       success: true,
       data: {
-        token: sessionTokenFor({ id: user.id, role: user.role, branchId: user.branchId ?? null }),
+        ...pair,
+        mustChangePassword,
         user: {
           id: user.id,
           email: user.email,

@@ -3,6 +3,7 @@ import assert from 'node:assert';
 import { createApp } from '../app.js';
 import { closeRedis } from '../config/redis.js';
 import { closeDatabase } from '../db/index.js';
+import { testTokens } from './helpers/authTokens.js';
 
 const app = createApp();
 
@@ -36,7 +37,7 @@ describe('branch rd inventory access control', () => {
 
   it('rejects a customer token', async () => {
     const res = await request('/api/v1/branch/inventory', {
-      headers: bearer('mock-customer-token-customer-uuid-001'),
+      headers: bearer(testTokens.customer),
     });
     assert.strictEqual(res.status, 403);
   });
@@ -44,7 +45,7 @@ describe('branch rd inventory access control', () => {
   it('rejects a branch admin that targets another branch through the header', async () => {
     const res = await request('/api/v1/branch/inventory', {
       headers: {
-        ...bearer('mock-branch-admin-token-branch-jogja'),
+        ...bearer(testTokens.branchAdmin('branch-jogja')),
         'X-Branch-Id': 'branch-bandung',
       },
     });
@@ -55,7 +56,7 @@ describe('branch rd inventory access control', () => {
 
   it('rejects a branch admin account without a linked branch', async () => {
     const res = await request('/api/v1/branch/inventory/logs', {
-      headers: bearer('mock-branch-admin-token-'),
+      headers: bearer(testTokens.branchAdmin(null)),
     });
     assert.strictEqual(res.status, 403);
     const body = (await res.json()) as any;
@@ -66,7 +67,7 @@ describe('branch rd inventory access control', () => {
     const res = await request('/api/v1/branch/inventory/00000000-0000-0000-0000-000000000000', {
       method: 'PATCH',
       headers: {
-        ...bearer('mock-branch-admin-token-branch-jogja'),
+        ...bearer(testTokens.branchAdmin('branch-jogja')),
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ quantityChange: 5 }),
@@ -80,14 +81,14 @@ describe('branch rd inventory access control', () => {
 describe('admin branch master data access control', () => {
   it('rejects a customer token', async () => {
     const res = await request('/api/v1/admin/branches', {
-      headers: bearer('mock-customer-token-customer-uuid-001'),
+      headers: bearer(testTokens.customer),
     });
     assert.strictEqual(res.status, 403);
   });
 
   it('rejects a branch admin token, pusat admin only', async () => {
     const res = await request('/api/v1/admin/branches', {
-      headers: bearer('mock-branch-admin-token-branch-jogja'),
+      headers: bearer(testTokens.branchAdmin('branch-jogja')),
     });
     assert.strictEqual(res.status, 403);
   });
@@ -101,3 +102,4 @@ describe('admin branch master data access control', () => {
     assert.strictEqual(res.status, 401);
   });
 });
+

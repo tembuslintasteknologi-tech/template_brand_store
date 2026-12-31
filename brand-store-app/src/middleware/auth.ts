@@ -1,4 +1,5 @@
 import { Context, Next } from 'hono';
+import { randomUUID } from 'node:crypto';
 import { unifiedConfig } from '../config/unifiedConfig.js';
 import { ensureRedisConnected } from '../config/redis.js';
 import { isPusatRole, resolveBranchAccess } from '../services/branch/branchScope.js';
@@ -9,7 +10,7 @@ import jwt from 'jsonwebtoken';
 export function signJwt(payload: object, expiresIn: string | number = unifiedConfig.jwt.expiresIn, secret: string = unifiedConfig.jwt.secret): string {
   const pAny = payload as any;
   const sub = pAny.sub || pAny.id;
-  const jti = pAny.jti || Math.random().toString(36).substring(2);
+  const jti = pAny.jti || randomUUID();
   return jwt.sign({ ...pAny, sub, jti }, secret, { expiresIn: expiresIn as any });
 }
 
@@ -86,27 +87,13 @@ export async function authMiddleware(c: Context, next: Next) {
 
   const token = authHeader.split(' ')[1];
   try {
-    if (token === 'mock-super-admin-token') {
-      c.set('user', { id: 'super-admin-uuid-001', role: 'super_admin', email: 'owner@brandstore.com' });
-    } else if (token === 'mock-admin-token') {
-      c.set('user', { id: 'admin-uuid-001', role: 'admin', email: 'admin@brandstore.com' });
-    } else if (token.startsWith('mock-branch-admin-token-')) {
-      const branchId = token.slice('mock-branch-admin-token-'.length) || null;
-      c.set('user', {
-        id: 'branch-admin-uuid-001',
-        role: 'branch_admin',
-        branchId,
-        email: 'branch@brandstore.com',
-      });
-    } else if (token.startsWith('mock-customer-token')) {
-      c.set('user', { id: 'customer-uuid-001', role: 'customer', email: 'customer@brandstore.com' });
-    } else {
-      const decoded = verifyJwt(token);
-      if (decoded.jti && (await isTokenRevoked(decoded.jti))) {
-        return c.json({ success: false, error: { code: 'UNAUTHORIZED', message: 'Token has been revoked' } }, 401);
-      }
-      c.set('user', decoded);
+    const decoded = verifyJwt(token);
+    if (decoded.typ !== 'access') throw new Error('Invalid token type');
+    if (!decoded.sub || typeof decoded.role !== 'string') throw new Error('Invalid token payload');
+    if (decoded.jti && (await isTokenRevoked(decoded.jti))) {
+      return c.json({ success: false, error: { code: 'UNAUTHORIZED', message: 'Token has been revoked' } }, 401);
     }
+    c.set('user', decoded);
     await next();
   } catch (err: any) {
     return c.json({ success: false, error: { code: 'UNAUTHORIZED', message: err.message || 'Unauthorized: Invalid token' } }, 401);

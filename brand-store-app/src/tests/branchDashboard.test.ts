@@ -8,6 +8,7 @@ import { BranchAnalyticsError } from '../services/admin/branchAnalytics.js';
 import { createApp } from '../app.js';
 import { closeRedis } from '../config/redis.js';
 import { closeDatabase } from '../db/index.js';
+import { testTokens } from './helpers/authTokens.js';
 
 const branch = {
   id: 'branch-jogja',
@@ -200,14 +201,14 @@ describe('branch dashboard route scope', () => {
 
   it('rejects a customer token with 403', async () => {
     const res = await request('/api/v1/branch/dashboard', {
-      headers: bearer('mock-customer-token-customer-uuid-001'),
+      headers: bearer(testTokens.customer),
     });
     assert.strictEqual(res.status, 403);
   });
 
   it('rejects a branch admin that asks for another branch', async () => {
     const res = await request('/api/v1/branch/dashboard', {
-      headers: { ...bearer('mock-branch-admin-token-branch-jogja'), 'X-Branch-Id': 'branch-bandung' },
+      headers: { ...bearer(testTokens.branchAdmin('branch-jogja')), 'X-Branch-Id': 'branch-bandung' },
     });
     assert.strictEqual(res.status, 403);
     const body = (await res.json()) as any;
@@ -216,7 +217,7 @@ describe('branch dashboard route scope', () => {
 
   it('rejects a branch admin without a linked branch', async () => {
     const res = await request('/api/v1/branch/dashboard', {
-      headers: bearer('mock-branch-admin-token-'),
+      headers: bearer(testTokens.branchAdmin(null)),
     });
     assert.strictEqual(res.status, 403);
     const body = (await res.json()) as any;
@@ -225,7 +226,7 @@ describe('branch dashboard route scope', () => {
 
   it('asks the pusat admin for a branch instead of guessing one', async () => {
     const res = await request('/api/v1/branch/dashboard', {
-      headers: bearer('mock-admin-token'),
+      headers: bearer(testTokens.admin),
     });
     assert.strictEqual(res.status, 400);
     const body = (await res.json()) as any;
@@ -234,7 +235,7 @@ describe('branch dashboard route scope', () => {
 
   it('rejects a bad date before touching the database', async () => {
     const res = await request('/api/v1/branch/dashboard?from=bukan-tanggal', {
-      headers: bearer('mock-branch-admin-token-branch-jogja'),
+      headers: bearer(testTokens.branchAdmin('branch-jogja')),
     });
     assert.strictEqual(res.status, 400);
     const body = (await res.json()) as any;
@@ -243,10 +244,11 @@ describe('branch dashboard route scope', () => {
 
   it('rejects an inverted date range before touching the database', async () => {
     const res = await request('/api/v1/branch/dashboard?from=2026-11-10&to=2026-11-01', {
-      headers: bearer('mock-branch-admin-token-branch-jogja'),
+      headers: bearer(testTokens.branchAdmin('branch-jogja')),
     });
     assert.strictEqual(res.status, 400);
     const body = (await res.json()) as any;
     assert.strictEqual(body.error.code, 'INVALID_DATE_RANGE');
   });
 });
+

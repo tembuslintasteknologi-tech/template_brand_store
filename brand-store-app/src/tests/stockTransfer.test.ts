@@ -14,6 +14,7 @@ import {
 import { createApp } from '../app.js';
 import { closeRedis } from '../config/redis.js';
 import { closeDatabase } from '../db/index.js';
+import { testTokens } from './helpers/authTokens.js';
 
 function isTransferError(code: string) {
   return (err: any) => err instanceof StockTransferError && err.code === code;
@@ -212,7 +213,7 @@ describe('stock transfer routes', () => {
       '/api/v1/admin/stock-transfers',
       jsonInit(
         { fromBranchId: 'a', toBranchId: 'b', variantId: 'v', quantity: 1 },
-        'mock-customer-token-customer-uuid-001'
+        testTokens.customer
       )
     );
     assert.strictEqual(res.status, 403);
@@ -224,7 +225,7 @@ describe('stock transfer routes', () => {
         '/api/v1/admin/stock-transfers',
         jsonInit(
           { fromBranchId: 'branch-a', toBranchId: 'branch-b', variantId: 'variant-1', quantity },
-          'mock-admin-token'
+          testTokens.admin
         )
       );
       assert.strictEqual(res.status, 400);
@@ -238,7 +239,7 @@ describe('stock transfer routes', () => {
       '/api/v1/admin/stock-transfers',
       jsonInit(
         { fromBranchId: 'branch-a', toBranchId: 'branch-a', variantId: 'variant-1', quantity: 2 },
-        'mock-admin-token'
+        testTokens.admin
       )
     );
     assert.strictEqual(res.status, 409);
@@ -251,7 +252,7 @@ describe('stock transfer routes', () => {
       '/api/v1/admin/stock-transfers',
       jsonInit(
         { fromBranchId: 'branch-a', variantId: 'variant-1', quantity: 2 },
-        'mock-admin-token'
+        testTokens.admin
       )
     );
     assert.strictEqual(res.status, 400);
@@ -264,7 +265,7 @@ describe('stock transfer routes', () => {
       '/api/v1/admin/stock-transfers',
       jsonInit(
         { fromBranchId: 'branch-a', toBranchId: 'branch-b', quantity: 2 },
-        'mock-admin-token'
+        testTokens.admin
       )
     );
     assert.strictEqual(res.status, 400);
@@ -272,3 +273,4 @@ describe('stock transfer routes', () => {
     assert.strictEqual(body.error.code, 'VARIANT_NOT_FOUND');
   });
 });
+

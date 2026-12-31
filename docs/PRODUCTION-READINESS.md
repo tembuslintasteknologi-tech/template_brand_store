@@ -1,7 +1,7 @@
 # TEMBUS Production Readiness
 
-Tanggal: 2026-12-30
-Status: implementasi inti selesai dan terverifikasi statis plus unit test; verifikasi live DB dan browser masih menjadi gate rilis.
+Tanggal: 2026-12-30, diperbarui 2026-12-31
+Status: implementasi inti, pengerasan autentikasi, verifikasi live DB/API, dan verifikasi browser selesai. Gate rilis tersisa adalah input owner: secret produksi, kredensial provider asli untuk webhook staging, dan S3/MinIO saat verifikasi `/health` penuh.
 
 ## Tujuan
 
@@ -67,38 +67,75 @@ Catatan: `super_admin` adalah role baru. Akun dibuat lewat seed bila `SUPER_ADMI
   - `/payment-gateway` hanya untuk `super_admin`.
 - Halaman baru memakai komponen dan pola yang sudah ada, termasuk state loading, kosong, dan error.
 
+### Pengerasan autentikasi dan sesi (PROD-002, 2026-12-31)
+
+- Token mock lama dihapus dari `authMiddleware`; hanya JWT bertanda tangan dengan `typ === 'access'`
+  dan `sub` valid yang diterima. Token yang ditandatangani secret lain, kedaluwarsa, atau dicabut
+  ditolak 401.
+- Login menerbitkan pasangan access token 900 detik dan refresh token 604800 detik, menolak akun
+  nonaktif (403 `ACCOUNT_INACTIVE`), dan mengunci akun setelah 5 percobaan gagal (429
+  `ACCOUNT_LOCKED` dengan `Retry-After`).
+- `POST /api/v1/auth/refresh` merotasi refresh token sekali pakai dengan Redis `SET NX`, menolak
+  replay, dan memeriksa akun masih aktif.
+- `POST /api/v1/auth/logout` mencabut access dan refresh token.
+- `productionGuard` menggagalkan startup `NODE_ENV=production` bila `JWT_SECRET` atau
+  `JWT_REFRESH_SECRET` kosong, default, placeholder `.env.example`, kurang dari 32 karakter, atau
+  sama; `TOTP_ENCRYPTION_KEY` kurang dari 32 karakter; atau `CORS_ORIGIN` kosong atau `*`.
+- Console menyimpan `refreshToken`, melakukan refresh single-flight saat 401 lalu mengulang request
+  sekali, dan memanggil endpoint logout saat keluar.
+
 ### Konfigurasi
 
 Variabel environment baru atau diperjelas di `brand-store-app/.env.example`:
 
 - `SUPER_ADMIN_EMAIL` dan `SUPER_ADMIN_PASSWORD` (opsional, dipakai seed).
 - `TOTP_ENCRYPTION_KEY` wajib untuk menyimpan secret payment gateway dari console.
+- `JWT_SECRET`, `JWT_REFRESH_SECRET`, `TOTP_ENCRYPTION_KEY`, dan `CORS_ORIGIN` wajib berisi nilai
+  produksi yang nyata saat `NODE_ENV=production`; placeholder ditolak saat startup.
 - `MIDTRANS_SERVER_KEY`, `MIDTRANS_IS_PRODUCTION`, dan kredensial Xendit dari console.
 
 ## Bukti verifikasi
 
-Semua bukti perintah dicatat di `brand-store-app/VERIFY-LOG.md` blok tanggal 2026-12-30.
+Semua bukti perintah dicatat di `brand-store-app/VERIFY-LOG.md` blok tanggal 2026-12-30 dan
+2026-12-31, serta `docs/task-evidence/PROD-001.md` dan `docs/task-evidence/PROD-002.md`.
 
-- Backend: `npx tsc --noEmit` exit 0, `npm run lint` 0 error, `npm test` lulus.
-- Console: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` lulus.
-- Unit test baru mencakup guard `super_admin`, enkripsi dan redaksi gateway, penolakan setting
-  terlindungi, validasi akun cabang, serta penolakan webhook palsu.
+- Backend 2026-12-31: `npx tsc --noEmit` exit 0, `npm run lint` 0 error/27 warning, `npm test`
+  961 pass/0 fail.
+- Console 2026-12-31: `npm run typecheck`, `npm run lint`, `npm test` 44 pass/0 fail, `npm run build`
+  exit 0.
+- Live DB/API 2026-12-31: PostgreSQL 17 sementara port 55433 (23 migrasi, seed admin dan super_admin),
+  Redis mock, API port 3187; 32/32 check lulus (login semua role, penolakan token mock, guard role,
+  gateway redacted dan terenkripsi, akun cabang buat/suspend/aktif, analitik cabang, webhook palsu
+  401, rotasi refresh dan replay 401, logout mencabut token, lockout 429).
+- Browser 2026-12-31: login admin/super_admin/branch_admin, halaman Akun cabang, Analitik cabang,
+  Payment gateway redacted, penolakan akses, refresh otomatis setelah access token rusak, logout
+  membersihkan sesi.
+- Guard produksi: `NODE_ENV=production` dengan placeholder `.env.example` keluar exit 1 dan
+  menyebut keempat variabel wajib.
+- Unit test baru mencakup token palsu, tipe token, rotasi/replay, logout, signature asing,
+  kedaluwarsa, guard konfigurasi produksi, guard `super_admin`, enkripsi dan redaksi gateway,
+  penolakan setting terlindungi, validasi akun cabang, serta penolakan webhook palsu.
 
 ## Gap yang sengaja belum diklaim selesai
 
-- Verifikasi end-to-end dengan PostgreSQL dan Redis hidup belum dijalankan ulang pada perubahan ini.
-- Verifikasi browser console dengan sesi login nyata belum dijalankan pada perubahan ini.
-- Kredensial Midtrans dan Xendit asli tetap keputusan owner dan diisi lewat console atau environment.
+- Kredensial Midtrans dan Xendit asli tetap keputusan owner dan diisi lewat console atau environment;
+  webhook provider nyata baru bisa diverifikasi di staging setelah kredensial tersedia.
+- Secret produksi (`JWT_SECRET`, `JWT_REFRESH_SECRET`, `TOTP_ENCRYPTION_KEY`, `CORS_ORIGIN`,
+  `SUPER_ADMIN_*`) wajib diisi owner di environment server; placeholder ditolak saat startup.
+- `/health` pada sesi live 2026-12-31 melaporkan `storage: down` karena S3Mock tidak dijalankan;
+  bukti storage hidup tetap verifikasi CAT-004 2026-12-19 dengan compose.
 - Metode pembayaran manual tetap memerlukan prosedur verifikasi admin di luar webhook publik.
 - Item checklist lain yang sudah tercatat `[~]` dan butuh data manusia atau kredensial tetap di
   `TASK-CHECKLIST.md`.
 
 ## Urutan rilis
 
-1. Isi `TOTP_ENCRYPTION_KEY` di environment server.
-2. Jalankan migrasi dan seed, lalu isi `SUPER_ADMIN_EMAIL` dan `SUPER_ADMIN_PASSWORD` bila owner
-   belum punya akun.
-3. Login sebagai `super_admin`, buka menu Payment gateway, simpan kredensial, dan pilih gateway aktif.
-4. Login sebagai `admin`, buat akun `branch_admin` per cabang.
-5. Verifikasi webhook gateway memakai kredensial asli di staging sebelum production.
-6. Jalankan verifikasi live DB, console, dan smoke test sesuai daftar gap di atas.
+1. Isi `JWT_SECRET`, `JWT_REFRESH_SECRET` (nilai acak berbeda minimal 32 karakter),
+   `TOTP_ENCRYPTION_KEY` (64 hex), `CORS_ORIGIN` origin console produksi, dan `SUPER_ADMIN_*` di
+   environment server.
+2. Jalankan migrasi dan seed di database produksi.
+3. Start API dengan `NODE_ENV=production`; pastikan guard tidak menggagalkan startup.
+4. Login sebagai `super_admin`, buka menu Payment gateway, simpan kredensial, dan pilih gateway aktif.
+5. Login sebagai `admin`, buat akun `branch_admin` per cabang.
+6. Verifikasi webhook gateway memakai kredensial asli di staging sebelum production.
+7. Jalankan smoke test dan cek `/health` dengan database, Redis, dan S3/MinIO hidup.

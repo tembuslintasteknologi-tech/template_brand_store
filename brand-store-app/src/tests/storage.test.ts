@@ -14,6 +14,7 @@ import { closeRedis } from '../config/redis.js';
 import { closeDatabase } from '../db/index.js';
 import { unifiedConfig } from '../config/unifiedConfig.js';
 import { mediaUrlSchema } from '../validators/schemas.js';
+import { testTokens } from './helpers/authTokens.js';
 import {
   StorageError,
   buildObjectKey,
@@ -215,7 +216,7 @@ describe('CAT-004 route guards', () => {
   it('refuses a non-multipart upload before parsing the body', async () => {
     const res = await request('/api/v1/admin/uploads', {
       method: 'POST',
-      headers: { Authorization: 'Bearer mock-admin-token', 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${testTokens.admin}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ files: [] }),
     });
     assert.strictEqual(res.status, 415);
@@ -228,3 +229,4 @@ describe('CAT-004 route guards', () => {
     assert.strictEqual(body.error.code, 'INVALID_KEY');
   });
 });
+

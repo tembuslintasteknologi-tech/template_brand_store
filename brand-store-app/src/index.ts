@@ -13,6 +13,7 @@
  */
 
 import { unifiedConfig } from './config/unifiedConfig.js';
+import { assertProductionConfig } from './config/productionGuard.js';
 import { app } from './app.js';
 import { runRecoveryScan } from './services/cart/cartPersistence.js';
 import { loadAbandonmentPolicy, loadRecoveryBaseUrl } from './routes/cart.js';
@@ -22,6 +23,9 @@ import {
   isTracingInitialized,
   shutdownTracing,
 } from './services/observability/tracing.js';
+
+// Gagal cepat di produksi daripada menjalankan server dengan secret default yang bisa dipalsukan.
+assertProductionConfig();
 
 // Provider dibuat sebelum request pertama. Tanpa `OTEL_ENABLED=true` span tetap dibuat untuk
 // korelasi log, tetapi tidak dikirim ke collector.

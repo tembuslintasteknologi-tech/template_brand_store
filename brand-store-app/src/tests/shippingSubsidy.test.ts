@@ -26,6 +26,7 @@ import {
   type DonorCandidate,
 } from '../services/subsidy/subsidyEngine.js';
 import { normalizeSubsidyPlanRow } from '../services/subsidy/subsidyRepository.js';
+import { testTokens } from './helpers/authTokens.js';
 import {
   ADMIN_PERMISSIONS,
   ROLE_PERMISSION_DEFAULTS,
@@ -452,7 +453,7 @@ describe('subsidy route guards', () => {
 
   it('rejects a customer token on the branch plan list', async () => {
     const res = await request('/api/v1/branch/subsidy/plans', {
-      headers: bearer('mock-customer-token-customer-uuid-001'),
+      headers: bearer(testTokens.customer),
     });
     assert.strictEqual(res.status, 403);
   });
@@ -460,7 +461,7 @@ describe('subsidy route guards', () => {
   it('rejects a branch admin that targets another branch', async () => {
     const res = await request('/api/v1/branch/subsidy/plans', {
       headers: {
-        ...bearer('mock-branch-admin-token-branch-jogja'),
+        ...bearer(testTokens.branchAdmin('branch-jogja')),
         'X-Branch-Id': 'branch-bandung',
       },
     });
@@ -474,12 +475,12 @@ describe('subsidy route guards', () => {
     assert.strictEqual(anonymous.status, 401);
 
     const customer = await request('/api/v1/admin/subsidy/monitoring', {
-      headers: bearer('mock-customer-token-customer-uuid-001'),
+      headers: bearer(testTokens.customer),
     });
     assert.strictEqual(customer.status, 403);
 
     const branchAdmin = await request('/api/v1/admin/subsidy/monitoring', {
-      headers: bearer('mock-branch-admin-token-branch-jogja'),
+      headers: bearer(testTokens.branchAdmin('branch-jogja')),
     });
     assert.strictEqual(branchAdmin.status, 403);
   });
@@ -487,9 +488,10 @@ describe('subsidy route guards', () => {
   it('has no approval endpoint for the super admin', async () => {
     const res = await request('/api/v1/admin/subsidy/monitoring', {
       method: 'POST',
-      headers: bearer('mock-admin-token'),
+      headers: bearer(testTokens.admin),
       body: JSON.stringify({ planId: 'x', approve: true }),
     });
     assert.strictEqual(res.status, 404);
   });
 });
+

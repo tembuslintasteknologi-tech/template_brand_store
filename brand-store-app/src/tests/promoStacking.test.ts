@@ -23,7 +23,7 @@ test('promos stack correctly', () => {
   ];
 
   const subtotal = 1000;
-  const totals = computeCartTotals({ subtotal, promos });
+  const totals = computeCartTotals({ subtotal, promos, now: new Date('2026-06-01') });
   
   // 10% of 1000 = 100. Remaining: 900.
   // Then fixed 50. Discount total = 150.

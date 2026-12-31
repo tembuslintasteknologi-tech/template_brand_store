@@ -1,9 +1,10 @@
-import { createApiClient } from './http';
+import { createApiClient, defaultBaseUrl } from './http';
 
 const STORAGE_KEY = 'tembus.console.session';
 
 export interface StoredSession {
   token: string;
+  refreshToken?: string;
   user: {
     id: string;
     email: string;
@@ -36,6 +37,7 @@ export function loadSession(): StoredSession | null {
     if (!parsed?.token || !parsed.user?.id || !parsed.user?.role) return null;
     return {
       token: String(parsed.token),
+      refreshToken: parsed.refreshToken ? String(parsed.refreshToken) : undefined,
       user: {
         id: String(parsed.user.id),
         email: String(parsed.user.email ?? ''),
@@ -67,9 +69,52 @@ function notifyExpired(): void {
   window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
 }
 
+let refreshInFlight: Promise<string | null> | null = null;
+
+/** Menukar refresh token sekali pakai menjadi access token baru; single-flight untuk request paralel. */
+export function refreshSessionToken(): Promise<string | null> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    const current = loadSession();
+    if (!current?.refreshToken) return null;
+    try {
+      const response = await fetch(`${defaultBaseUrl()}/auth/refresh`, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${current.token}`,
+        },
+        body: JSON.stringify({ refreshToken: current.refreshToken }),
+      });
+      if (!response.ok) return null;
+      const payload = (await response.json()) as {
+        success?: boolean;
+        data?: { token?: string; refreshToken?: string; user?: StoredSession['user'] };
+      };
+      const data = payload?.data;
+      if (payload?.success === false || !data?.token) return null;
+      const latest = loadSession() ?? current;
+      saveSession({
+        ...latest,
+        token: data.token,
+        refreshToken: data.refreshToken ?? latest.refreshToken,
+        user: data.user ? { ...data.user } : latest.user,
+      });
+      return data.token;
+    } catch {
+      return null;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+  return refreshInFlight;
+}
+
 /** The single client used by the app. Tests build their own with an injected fetch. */
 export const api = createApiClient({
   getToken: () => loadSession()?.token ?? null,
   getBranchId: () => loadSession()?.user.branchId ?? null,
   onUnauthorized: notifyExpired,
+  refreshSession: refreshSessionToken,
 });

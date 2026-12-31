@@ -3699,3 +3699,101 @@ File baru: `src/pages/BranchAnalyticsPage.tsx`, `src/pages/BranchAccountsPage.ts
 - Postgres lokal di port 5432 menolak kredensial `.env` (`password authentication failed for user "postgres"`), dan Docker daemon tidak berjalan (`open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified`), jadi verifikasi live DB dan browser untuk alur baru belum dijalankan.
 - Verifikasi webhook dengan kredensial Midtrans/Xendit asli tetap menunggu staging dan kredensial owner.
 - Ringkasan dan matriks peran ada di `docs/PRODUCTION-READINESS.md`; bukti terstruktur ada di `docs/task-evidence/PROD-001.md`.
+
+## 2026-12-31 - Pengerasan Autentikasi, Rotasi Refresh, Guard Produksi (PROD-002)
+
+Lingkup: hapus token mock dari `authMiddleware`, login hanya menerbitkan JWT bertanda tangan, lockout 429, akun nonaktif 403, refresh rotation sekali pakai dan penolakan replay, logout mencabut access dan refresh, `productionGuard` menolak secret default/placeholder/kurang dari 32 karakter dan CORS `*`, console menyimpan refresh token dan refresh single-flight saat 401, migrasi test ke helper JWT bertanda tangan.
+
+### 1. Backend
+
+```powershell
+cd "E:\TEMBUS LINTAS TEKNOLOGI\TEMPLATE WEB MARKETPLACE\brand-store-app"
+npx tsc --noEmit
+-> exit 0
+
+npm run lint
+-> 27 problems (0 errors, 27 warnings), exit 0
+
+npm test
+# tests 961
+# pass 961
+# fail 0
+# skipped 0
+-> exit 0
+```
+
+Test baru: `src/tests/authTokenSecurity.test.ts` (token mock ditolak 401, token tanpa `typ` access ditolak, refresh token ditolak sebagai bearer, token dari `issueTokenPair` diterima, rotasi refresh dan replay ditolak, logout mencabut token, signature asing ditolak, token kedaluwarsa ditolak, production guard menolak default dan placeholder `.env.example`). Helper baru: `src/tests/helpers/authTokens.ts`. Migrasi bearer token di 7 file test: `adminPermissions`, `branchDashboard`, `branchRoutes`, `paymentGateway`, `shippingSubsidy`, `stockTransfer`, `storage`. Perbaikan tanggal tetap di `promoStacking.test.ts` (`now` eksplisit) agar test tidak bergantung jam dinding.
+
+### 2. Admin console
+
+```powershell
+cd "E:\TEMBUS LINTAS TEKNOLOGI\TEMPLATE WEB MARKETPLACE\admin-console"
+npm run typecheck
+-> exit 0
+npm run lint
+-> exit 0
+npm test
+# tests 44
+# pass 44
+# fail 0
+-> exit 0
+npm run build
+-> exit 0 (114 modules transformed, built in 1.11s)
+```
+
+Perubahan: `src/types/api.ts`, `src/lib/session.ts`, `src/lib/http.ts`, `src/auth/AuthProvider.tsx`, `tests/http.test.ts`.
+
+### 3. Verifikasi live DB, API, dan guard produksi
+
+Lingkungan: PostgreSQL 17 sementara `127.0.0.1:55433` database `brand_store_prod001` (23 migrasi diterapkan, seed admin@tembus.test dan owner@tembus.test), API `bun run src/index.ts` port 3187, console Vite port 5173 dengan `VITE_PROXY_TARGET=http://127.0.0.1:3187`.
+
+```text
+node live-check.mjs
+summary: 32/32 checks passed
+
+Termasuk: health database up, login admin/super_admin/customer dengan token pair 900/604800 detik,
+token mock lama 401, customer 403 di admin, admin 403 di payment gateway, super_admin baca/simpan
+gateway redacted tanpa plaintext, admin buat/list/suspend/aktifkan branch_admin, akun suspended 403,
+branch_admin login membawa branchId dan bisa dashboard cabang, branch_admin 403 di payment gateway,
+akun cabang, dan analitik lintas cabang, admin 200 di analitik cabang, webhook midtrans signature
+palsu 401, refresh rotate dan replay 401, token hasil rotasi valid, logout mencabut access dan refresh,
+lockout 5 percobaan gagal 429 + Retry-After, refresh super_admin berhasil.
+```
+
+```text
+Query PostgreSQL:
+settings payment.gateways: has_plaintext=f, has_encrypted=t, hint=****9315
+admin_logs: branch_account.create=1, branch_account.update=2, payment.gateway_update=1
+```
+
+```text
+NODE_ENV=production bun run src/index.ts (tanpa override secret, .env placeholder)
+exit 1
+error: Konfigurasi produksi belum aman:
+- JWT_SECRET wajib diisi dengan nilai acak minimal 32 karakter
+- JWT_REFRESH_SECRET wajib diisi dengan nilai acak minimal 32 karakter
+- TOTP_ENCRYPTION_KEY wajib diisi (minimal 32 byte / 64 hex)
+- CORS_ORIGIN wajib diisi origin console yang eksplisit, bukan *
+```
+
+Catatan: `/health` sesi ini melaporkan `database: up`, `redis: up`, `storage: down` karena S3Mock tidak dijalankan; verifikasi storage CAT-004 2026-12-19 tetap bukti terpisah.
+
+### 4. Verifikasi browser console
+
+```text
+http://127.0.0.1:5173/login
+- login admin@tembus.test -> /dashboard, nav tanpa Payment gateway
+- /branch-accounts -> akun Admin Cabang Live CBG-BDG tampil
+- /branch-analytics -> laporan 3 cabang tampil
+- token localStorage dirusak -> reload -> 1 request /auth/refresh -> token pulih 3 bagian, halaman tetap tampil
+- Akun -> Keluar dari console -> /login, localStorage session null
+- login owner@tembus.test -> nav Payment gateway muncul -> /payment-gateway menampilkan Server key tersimpan (****9315)
+- login admin@tembus.test -> /payment-gateway menampilkan AKSES DITOLAK
+- login branch_admin -> nav hanya Rencana ongkir dan Performa cabang, /payment-gateway AKSES DITOLAK, /subsidy menampilkan empty state
+```
+
+### 5. Batas yang masih terbuka
+
+- Webhook Midtrans/Xendit nyata di staging tetap butuh kredensial dan akses staging milik owner.
+- Secret produksi (`JWT_SECRET`, `JWT_REFRESH_SECRET`, `TOTP_ENCRYPTION_KEY`, `CORS_ORIGIN`, `SUPER_ADMIN_*`) wajib diisi owner; guard sekarang menolak placeholder `.env.example`.
+- Bukti terstruktur ada di `docs/task-evidence/PROD-002.md` dan pembaruan `docs/task-evidence/PROD-001.md`.

@@ -24,9 +24,15 @@ function assertConsoleRole(user: SessionUser): void {
   }
 }
 
-function storedSessionFor(token: string, user: SessionUser, mustChangePassword: boolean): StoredSession {
+function storedSessionFor(
+  token: string,
+  refreshToken: string | undefined,
+  user: SessionUser,
+  mustChangePassword: boolean
+): StoredSession {
   return {
     token,
+    refreshToken,
     user: {
       id: user.id,
       email: user.email,
@@ -73,7 +79,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       const ready = data as LoginReady;
       assertConsoleRole(ready.user);
-      adopt(storedSessionFor(ready.token, ready.user, ready.mustChangePassword === true));
+      adopt(
+        storedSessionFor(ready.token, ready.refreshToken, ready.user, ready.mustChangePassword === true)
+      );
       return { kind: 'session' };
     },
     [adopt]
@@ -83,14 +91,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (challengeToken: string, code: string) => {
       const { data } = await api.post<{
         token: string;
+        refreshToken?: string;
         user: SessionUser;
+        mustChangePassword?: boolean;
         usedRecoveryCode: boolean;
         recoveryCodesRemaining: number;
       }>('/auth/2fa/verify', { challengeToken, code: code.trim() });
 
       const previous = loadSession();
       assertConsoleRole(data.user);
-      adopt(storedSessionFor(data.token, data.user, previous?.mustChangePassword === true));
+      adopt(
+        storedSessionFor(
+          data.token,
+          data.refreshToken,
+          data.user,
+          data.mustChangePassword === true || previous?.mustChangePassword === true
+        )
+      );
     },
     [adopt]
   );
@@ -109,6 +126,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(() => {
+    const current = loadSession();
+    if (current?.token) {
+      void api.post('/auth/logout', { refreshToken: current.refreshToken }).catch(() => {});
+    }
     clearSession();
     setSession(null);
   }, []);

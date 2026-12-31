@@ -5,6 +5,7 @@ import { createApp } from '../app.js';
 import { closeRedis } from '../config/redis.js';
 import { closeDatabase } from '../db/index.js';
 import { authMiddleware, requirePermission } from '../middleware/auth.js';
+import { testTokens } from './helpers/authTokens.js';
 import {
   ADMIN_PERMISSIONS,
   PermissionError,
@@ -190,14 +191,14 @@ describe('requirePermission middleware', () => {
 
   it('allows a branch admin through a default scope', async () => {
     const res = await probe.request('/dashboard', {
-      headers: bearer('mock-branch-admin-token-branch-jogja'),
+      headers: bearer(testTokens.branchAdmin('branch-jogja')),
     });
     assert.strictEqual(res.status, 200);
   });
 
   it('blocks a branch admin from a scope outside the default set', async () => {
     const res = await probe.request('/finance', {
-      headers: bearer('mock-branch-admin-token-branch-jogja'),
+      headers: bearer(testTokens.branchAdmin('branch-jogja')),
     });
     assert.strictEqual(res.status, 403);
     const body = (await res.json()) as any;
@@ -214,14 +215,14 @@ describe('permission endpoints', () => {
 
   it('rejects a customer token', async () => {
     const res = await request('/api/v1/admin/permissions', {
-      headers: bearer('mock-customer-token-customer-uuid-001'),
+      headers: bearer(testTokens.customer),
     });
     assert.strictEqual(res.status, 403);
   });
 
   it('returns the catalog and the caller scopes for an admin', async () => {
     const res = await request('/api/v1/admin/permissions', {
-      headers: bearer('mock-admin-token'),
+      headers: bearer(testTokens.admin),
     });
     assert.strictEqual(res.status, 200);
 
@@ -236,7 +237,7 @@ describe('permission endpoints', () => {
   it('refuses a self permission change before touching the database', async () => {
     const res = await request('/api/v1/admin/users/admin-uuid-001/permissions', {
       method: 'PUT',
-      headers: { ...bearer('mock-admin-token'), 'Content-Type': 'application/json' },
+      headers: { ...bearer(testTokens.admin), 'Content-Type': 'application/json' },
       body: JSON.stringify({ overrides: [] }),
     });
 
@@ -248,7 +249,7 @@ describe('permission endpoints', () => {
   it('rejects a malformed override payload', async () => {
     const res = await request('/api/v1/admin/users/other-admin-id/permissions', {
       method: 'PUT',
-      headers: { ...bearer('mock-admin-token'), 'Content-Type': 'application/json' },
+      headers: { ...bearer(testTokens.admin), 'Content-Type': 'application/json' },
       body: JSON.stringify({ overrides: 'all' }),
     });
 
@@ -260,7 +261,7 @@ describe('permission endpoints', () => {
   it('rejects an unknown permission before the target lookup', async () => {
     const res = await request('/api/v1/admin/users/other-admin-id/permissions', {
       method: 'PUT',
-      headers: { ...bearer('mock-admin-token'), 'Content-Type': 'application/json' },
+      headers: { ...bearer(testTokens.admin), 'Content-Type': 'application/json' },
       body: JSON.stringify({ overrides: [{ permission: 'root.everything', effect: 'grant' }] }),
     });
 
@@ -284,3 +285,4 @@ describe('super_admin permissions', () => {
     );
   });
 });
+

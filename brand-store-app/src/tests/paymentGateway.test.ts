@@ -19,6 +19,7 @@ import {
 } from '../services/config/settings.js';
 import { AdminUserError } from '../services/admin/users.js';
 import { createBranchAccount, createBranchAccountSchema } from '../services/admin/branchAccounts.js';
+import { testTokens } from './helpers/authTokens.js';
 
 const TEST_KEY = 'a'.repeat(64);
 const ORIGINAL_KEY = process.env.TOTP_ENCRYPTION_KEY;
@@ -41,10 +42,10 @@ test('super_admin role guard accepts only the owner role', async () => {
   const call = (token: string) =>
     probe.request('/', { headers: { Authorization: `Bearer ${token}` } });
 
-  assert.equal((await call('mock-super-admin-token')).status, 200);
-  assert.equal((await call('mock-admin-token')).status, 403);
-  assert.equal((await call('mock-branch-admin-token-branch-1')).status, 403);
-  assert.equal((await call('mock-customer-token-1')).status, 403);
+  assert.equal((await call(testTokens.superAdmin)).status, 200);
+  assert.equal((await call(testTokens.admin)).status, 403);
+  assert.equal((await call(testTokens.branchAdmin('branch-1'))).status, 403);
+  assert.equal((await call(testTokens.customer)).status, 403);
 });
 
 test('gateway config rejects unknown gateway and short keys', () => {
@@ -137,3 +138,4 @@ test('branch admin account creation validates shape before touching the database
     (err: unknown) => err instanceof AdminUserError && err.status === 400
   );
 });
+
